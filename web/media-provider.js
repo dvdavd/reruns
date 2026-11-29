@@ -5,6 +5,7 @@ import {positionKey, resumablePosition, savedPosition} from './playback-position
 import {preferences} from './preferences.js';
 import {t} from './i18n.js';
 import {RemuxPlayback} from './mse-playback.js';
+import {playedSeconds, recordWatch, watchEvents} from './watch-history.js';
 
 const SUBTITLE_GAP_GRACE_MS = 120;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -626,6 +627,13 @@ export class ArchiveMediaProvider extends LocalMediaProvider {
       }
       globalThis.window?.dispatchEvent(new Event('archive-playback-change'));
     } catch { /* A full or blocked store must not interrupt playback. */ }
+    source.watchState ||= {};
+    const events = watchEvents(source.watchState, {
+      played: playedSeconds(source.video), positionSeconds, durationSeconds,
+      ended: reason === 'ended' || source.video.ended,
+      lastPart: partIndex >= (item.parts?.length || 1) - 1,
+    });
+    for (const event of events) recordWatch(item.id, event);
   }
 
   // Returning null simply leaves the time bubble without a picture, so every

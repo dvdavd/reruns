@@ -301,6 +301,18 @@ function titleOf(raw, filename) {
 }
 
 /** @returns {MediaItem} */
+/** The account's history of a video, as the server keeps it (see
+ *  reruns/history.py), in the shape the shared sorts read. */
+export function watchOf(entry) {
+  if (!entry) return {};
+  return {
+    count: Number(entry.count || 0),
+    lastPlayedAt: Number(entry.lastPlayedAt || 0),
+    lastCompletedAt: Number(entry.lastCompletedAt || 0),
+    completed: Boolean(entry.lastCompletedAt),
+  };
+}
+
 export function toMediaItem(raw, originalOrder = 0) {
   // Only someone the sidecar actually names. A made-up "Unknown creator"
   // gathered every anonymous video there was into one person's page; with
@@ -369,7 +381,7 @@ export function toMediaItem(raw, originalOrder = 0) {
     music,
     favourite: Boolean(raw._favourite),
     thumbnail,
-    watch: {},
+    watch: watchOf(raw._watch),
     session: {},
     media: null,
     parts: [part],

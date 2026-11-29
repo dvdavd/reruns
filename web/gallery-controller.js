@@ -1,3 +1,4 @@
+import {showModalOverPage} from './drawer.js';
 import {createDeleteDialog} from './delete-dialog.js';
 import {createGalleryActions} from './gallery-actions.js';
 import {createLibraryLoader} from './gallery-loader.js';
@@ -32,7 +33,8 @@ import {ColumnGallery} from './column-gallery.js';
 /** Whether a playlist belongs to the channel or creator a chip names: any of
  *  its videos carrying that chip is enough. */
 const ownedBy = (playlist, facet) => playlist.items.some(item => matchesFacet(item, facet));
-import {directionOf, effectiveSort, galleryHeading, sortButtons} from './gallery-heading.js';
+import {directionOf, effectiveSort, galleryHeading, inSort, isHistorySort, sortButtons} from './gallery-heading.js';
+import {forgetWatch, withoutHistory} from './watch-history.js';
 import {createPlaylistProfile} from './playlist-profile.js';
 
 
@@ -41,7 +43,7 @@ export function createGalleryController({
   playlistShelf, pageVideoShelf, pagePlaylistShelf, viewPlaylistShelf,
   playlistsRoot, playlistsHeading,
   channelPlaylists: channelPlaylistsShelf, channelProfile: profileSection, playlistProfile: playlistProfileSection, channels,
-  navButtons, heading, sortControl, sortTrigger, sortMenu, layoutControl, tracklist: tracklistRoot, deleteDialog, player, report,
+  navButtons, heading, sortControl, sortTrigger, sortMenu, historyClear, historyDialog, layoutControl, tracklist: tracklistRoot, deleteDialog, player, report,
   directory,
 }) {
   const store = createItemStore([]);
@@ -149,8 +151,9 @@ export function createGalleryController({
     return {
       asTracks,
       items: mode === 'playlist' ? inPlaylistOrder(matched)
-        : sortItems(matched, {mode, direction: directionOf(mode, directions)}),
+        : sortItems(matched.filter(item => inSort(mode, item)), {mode, direction: directionOf(mode, directions)}),
       playlist,
+      history: isHistorySort(mode),
     };
   }
   /** The creator a view is about: a channel or creator chip, or a search for
@@ -174,39 +177,79 @@ export function createGalleryController({
       ? nameOf(facet) : creatorOfView());
   }
   anchorPopover(sortTrigger, sortMenu);
-  // A playlist's heading also holds the cards-or-tracklist switch, beside
-  // which the row of sorts wrapped to several lines on a narrow window. There
-  // (library.css decides where) the sorts fold into a menu under one pill
-  // naming the current order, so a playlist draws both and CSS shows one.
-  // Elsewhere the row has the heading to itself at any width.
-  const sortFolds = matchMedia('(max-width: 700px)');
-  sortFolds.addEventListener('change', () => {
-    if (!sortFolds.matches && sortMenu.matches(':popover-open')) sortMenu.hidePopover();
+  // Every sort along the heading would wrap it to a second line on a narrow
+  // window, or beside a playlist's cards-or-tracklist switch. There the row
+  // folds into a menu under one pill naming the current order. Both are drawn
+  // every time and library.css decides which shows, by the heading's own
+  // width (a container query), so nothing is measured here. A menu left open
+  // as the window widens past the fold is closed with it.
+  addEventListener('resize', () => {
+    if (sortMenu.matches(':popover-open') && !sortTrigger.checkVisibility()) sortMenu.hidePopover();
   });
-  function drawSort(playlist, playlistReversed) {
+  function drawSort(playlist, playlistReversed, history) {
     const buttons = sortButtons({sort, directions, playlist, playlistReversed});
     sortControl.hidden = false;
-    sortControl.classList.toggle('is-foldable', playlist);
-    sortTrigger.hidden = !playlist;
-    if (playlist) {
-      const active = buttons.find(button => button.pressed);
-      sortTrigger.querySelector('[data-sort-trigger-label]').textContent = active.text;
-      sortTrigger.setAttribute('aria-label', t('sort.menu', {label: active.label}));
-      render(buttons.map(button => html`
+    sortTrigger.hidden = false;
+    sortControl.parentElement.classList.toggle('is-playlist', playlist);
+    historyClear.hidden = !history;
+    const active = buttons.find(button => button.pressed);
+    sortTrigger.querySelector('[data-sort-trigger-label]').textContent = active.text;
+    sortTrigger.setAttribute('aria-label', t('sort.menu', {label: active.label}));
+    // The menu keeps the current order too, ticked, since pressing it again
+    // is how a folded heading reverses it.
+    const entries = buttons.flatMap((button, index) => [
+      ...(index && button.group !== buttons[index - 1].group
+        ? [html`<div key=${`divider-${button.group}`} class="menu-divider" role="separator"></div>`] : []),
+      html`
         <button type="button" role="menuitemradio" key=${button.mode}
                 aria-checked=${String(button.pressed)} aria-label=${button.ariaLabel}
                 onClick=${() => { sortMenu.hidePopover(); chooseSort(button, playlist); }}>
-          <span>${button.text}</span></button>`), sortMenu);
-    } else {
-      if (sortMenu.matches(':popover-open')) sortMenu.hidePopover();
-      render(null, sortMenu);
-    }
+          <span>${button.text}</span></button>`,
+    ]);
+    render([...entries, ...(history ? [
+      html`<div key="divider-clear" class="menu-divider" role="separator"></div>`,
+      html`<button type="button" role="menuitem" key="clear" class="danger"
+                   onClick=${() => { sortMenu.hidePopover(); clearHistory(); }}>
+        <span>${t('sort.clearHistory')}</span></button>`,
+    ] : [])], sortMenu);
     render(buttons.map(button => html`
       <button type="button" key=${button.mode} aria-pressed=${String(button.pressed)}
               aria-label=${button.ariaLabel}
               onClick=${() => chooseSort(button, playlist)}>${button.text}</button>`),
     sortControl);
   }
+  historyClear.addEventListener('click', () => clearHistory());
+  // Asked in the app's own question dialog, as deleting is, rather than the
+  // browser's confirm. A click on the dimmed page backs out.
+  historyDialog.addEventListener('click', event => {
+    if (event.target === historyDialog) historyDialog.close('cancel');
+  });
+  const askToClearHistory = () => new Promise(resolve => {
+    historyDialog.addEventListener('close', () => resolve(historyDialog.returnValue === 'clear'), {once: true});
+    historyDialog.returnValue = 'cancel';
+    showModalOverPage(historyDialog);
+  });
+  async function clearHistory() {
+    if (!await askToClearHistory()) return;
+    try {
+      await forgetWatch();
+      for (const item of store.allItems()) {
+        if (item.watch?.count || item.watch?.lastCompletedAt) {
+          store.updateItemAtRef(item.id, entry => { entry.watch = withoutHistory(entry.watch); });
+        }
+      }
+      draw();
+    } catch (error) {
+      report(t('error.reason', {message: t('gallery.error.history'), reason: error.message || error}), {error: true});
+    }
+  }
+  // A watch the player has just counted reaches the cards straight away; the
+  // listing only says so the next time it is fetched.
+  addEventListener('archive-watch-change', ({detail}) => {
+    if (!store.itemForRef(detail.id)) return;
+    store.updateItemAtRef(detail.id, item => { item.watch = {...item.watch, ...detail.watch}; });
+    draw();
+  });
   const tracks = createTracklist({
     root: tracklistRoot,
     linkFor: item => player.linkFor(item),
@@ -396,9 +439,13 @@ export function createGalleryController({
     for (const mode of Object.keys(directions)) delete directions[mode];
     setView('home');
   }
+  // The eye and its count are on the cards only while the list is in watch
+  // order, where they say why a card is where it is; elsewhere they would
+  // mark half the archive.
+  let countsWatches = false;
   function Cards({items}) {
     return items.map(item => item.playlist ? galleryPlaylists.card(item.playlist)
-      : html`<${VideoCard} key=${item.id} ...${cardProps(item)} />`);
+      : html`<${VideoCard} key=${item.id} ...${cardProps(item)} showWatchCount=${countsWatches} />`);
   }
   const virtualGallery = new ColumnGallery({
     root,
@@ -444,7 +491,8 @@ export function createGalleryController({
   }
   function draw() {
     refreshPageTitle();
-    const {items: shown, playlist, asTracks} = visibleItems();
+    const {items: shown, playlist, asTracks, history} = visibleItems();
+    countsWatches = history;
     editPlaylist.hidden = !playlist?.manual;
     player.setShownPlaylist(playlist?.id ?? null);
     const pool = scoped();
@@ -467,17 +515,21 @@ export function createGalleryController({
     // heading is left with the cards-or-tracks switch alone.
     sortControl.hidden = asTracks;
     sortTrigger.hidden = asTracks;
+    historyClear.hidden = asTracks || !history;
     if (asTracks && sortMenu.matches(':popover-open')) sortMenu.hidePopover();
-    if (!asTracks) drawSort(Boolean(playlist), isReversed(shown));
+    if (!asTracks) drawSort(Boolean(playlist), isReversed(shown), history);
     root.classList.toggle('is-playlist-view', Boolean(playlist));
     // The count sits in the search box, and only
     // while something is filtering. In a playlist the playlist's own size is
     // the useful denominator: how much of it this archive actually holds.
-    const filtered = Boolean(query.trim() || facet);
+    // A history sort narrows the list as much as a search does.
+    const filtered = Boolean(query.trim() || facet || history);
     const onScreen = displayedView(view, {query, facet});
     markView(onScreen);
     count.hidden = !total || !filtered;
     count.textContent = t('gallery.countOf', {shown: shown.length, total: playlist?.count || total});
+    // A sort by watching with nothing watched says why the grid is empty.
+    const emptyHistory = history && !shown.length ? t('gallery.noHistory') : '';
     // Only the view on screen is painted; the rest catch up when shown.
     if (!total) {
       const none = scope ? t('gallery.noFolder') : t('gallery.noArchive');
@@ -494,7 +546,7 @@ export function createGalleryController({
     } else if (onScreen === 'home') {
       setViewStatus(playlistsSummary, '');
       setViewStatus(channelsSummary, '');
-      setStatus('');
+      setStatus(emptyHistory);
       creatorShelf.update(pool, {favourites: favouriteChannels, quiet: Boolean(scope)});
       favouriteVideoShelf.update(pool, {quiet: Boolean(scope)});
       favouritePlaylistShelf.update(allPlaylists(pool), favouritePlaylists, {quiet: Boolean(scope)});
@@ -521,7 +573,7 @@ export function createGalleryController({
       count.textContent = t('gallery.countOf', {shown: matched.length, total: all.length});
       setViewStatus(playlistsSummary, matched.length ? '' : t('gallery.noPlaylists'));
     } else {
-      setStatus('');
+      setStatus(emptyHistory);
       setViewStatus(playlistsSummary, '');
       setViewStatus(channelsSummary, '');
     }

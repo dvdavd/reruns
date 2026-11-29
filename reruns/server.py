@@ -40,6 +40,7 @@ from .auth import AuthStore
 from .browse import Browser
 from .channels import ChannelImages, CommentAvatars, key_for as channel_image_key
 from .downloads import Downloader
+from .history import WatchHistory
 from .mediaprobe import MediaProbes
 from .oserrors import reason
 from .remux import playback_plan
@@ -173,12 +174,14 @@ class Handler(AccountRoutes, DownloadRoutes, LibraryRoutes, MediaRoutes, Setting
                  updates: YtDlpUpdates | None = None,
                  activity: ActivityLog | None = None,
                  auth: AuthStore | None = None,
+                 history: WatchHistory | None = None,
                  oidc: OIDC | None = None,
                  public_url: str = "",
                  allowed_hosts: frozenset[str] | None = None, **kwargs) -> None:
         self.tool_versions = tool_versions or {}
         self.activity = activity
         self.auth = auth
+        self.history = history
         self.oidc = oidc
         self.public_url = public_url
         self.updates = updates
@@ -305,6 +308,10 @@ class Handler(AccountRoutes, DownloadRoutes, LibraryRoutes, MediaRoutes, Setting
             self._change_library(path[len("/api/settings/libraries"):].strip("/"))
         elif path == "/api/favourite":
             self._set_favourite()
+        elif path == "/api/watch":
+            self._record_watch()
+        elif path == "/api/watch/forget":
+            self._forget_watch()
         elif path == "/api/item/delete":
             self._delete_item()
         elif path == "/api/favourite-channel":
@@ -461,18 +468,22 @@ class Handler(AccountRoutes, DownloadRoutes, LibraryRoutes, MediaRoutes, Setting
         elif path == "/api/items":
             records, revision = self.archive.listing_revision()
             favourites = self.auth.personal(self.account["id"], "item") if self.auth else {}
+            watched = self.history.entries(self._history_user()) if self.history else {}
 
             def items():
                 visible = self._visible_items(records)
-                if not self.auth:
-                    return visible
-                return [dict(item, _favourite=bool(favourites.get(item["_key"]))) for item in visible]
+                if self.auth:
+                    visible = [dict(item, _favourite=bool(favourites.get(item["_key"]))) for item in visible]
+                if watched:
+                    visible = [dict(item, _watch=watched[item["_key"]]) if item["_key"] in watched else item
+                               for item in visible]
+                return visible
 
             # Everything the listing is built from, so an unchanged one is
             # answered before the (large) body is built and hashed.
             who = (self.account["id"], self.account["role"], self.account["grants"]) if self.auth else None
             self._send_json(items, head_only=head_only, revalidate=True,
-                            etag_source=(revision, who, favourites))
+                            etag_source=(revision, who, favourites, watched))
         elif path.startswith("/api/comments/"):
             comments = self.archive.comments(path[len("/api/comments/"):])
             if comments is None:
@@ -883,6 +894,7 @@ def main() -> None:
                       thumbnails=Thumbnails(args.thumbnail_cache.expanduser().resolve()),
                       settings=settings,
                       auth=auth, oidc=oidc,
+                      history=WatchHistory(auth, config_dir),
                       public_url=os.environ.get("RERUNS_PUBLIC_URL", ""),
                       tool_versions={"pyav": av.__version__, "ffmpeg": ffmpeg,
                                      "ytdlp": yt_dlp_version},

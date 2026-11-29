@@ -576,15 +576,30 @@ body:not([data-page="playlists"]) #playlists-sections-toggle { display: none; }
 /* Icon and label side by side; the icon is the font's size so it reads as part of the word. */
 .gallery-layout-control button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .gallery-layout-control .icon { width: 16px; height: 16px; }
-/* Where a playlist's row of sorts would wrap, it folds into a menu
-   (gallery-controller.js, whose matchMedia must agree with this width) and
-   the switch is its icons alone, named by their tooltips, so the heading
-   keeps to one line. The menu's pill is drawn for a playlist at any width
-   and only shown here. */
-#gallery-sort-trigger { display: none; }
-@media (max-width: 700px) {
+/* Where the row of sorts would wrap the heading to a second line, it folds
+   into a menu under one pill naming the current order (gallery-controller.js
+   draws both). It folds by the heading's own width rather than the window's,
+   so a docked player or the sidebar counts, and all at once rather than
+   shedding sorts one by one, which would take measuring. A playlist has one
+   more sort and the cards-or-tracklist switch beside them, so folds sooner.
+   Its switch is its icons alone on a narrow window, named by their tooltips. */
+.videos-heading { container: videos-heading / inline-size; }
+#gallery-sort-trigger, .gallery-history-clear[hidden] { display: none; }
+.gallery-history-clear { display: grid; place-items: center; padding: 0; width: 28px; }
+.gallery-history-clear .icon { width: 16px; height: 16px; }
+/* Clearing the history sits under the sorts, so it lines up with their names
+   rather than with their ticks. */
+.gallery-sort-menu button[role="menuitem"] { font-size: var(--font-size-control); }
+.gallery-sort-menu button[role="menuitem"] > span { margin-left: 18px; }
+@container videos-heading (max-width: 900px) {
   #gallery-sort-trigger:not([hidden]) { display: grid; }
-  .gallery-sort-control.is-foldable { display: none; }
+  .videos-heading-tools :is(.gallery-sort-control, .gallery-history-clear) { display: none; }
+}
+@container videos-heading (max-width: 1100px) {
+  .videos-heading-tools.is-playlist #gallery-sort-trigger:not([hidden]) { display: grid; }
+  .videos-heading-tools.is-playlist :is(.gallery-sort-control, .gallery-history-clear) { display: none; }
+}
+@media (max-width: 700px) {
   .gallery-layout-control button { padding-inline: 10px; }
   .gallery-layout-control button > span { display: none; }
 }

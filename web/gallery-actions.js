@@ -7,6 +7,7 @@ import {markPlaylistDirection} from './playlists.js';
 import {withoutStrayDividers} from './menu-items.js';
 import {cardThumbnailSizes} from './thumbnail-sizes.js';
 import {formatShortDate} from './watch-details.js';
+import {forgetWatch, withoutHistory} from './watch-history.js';
 
 export function createGalleryActions({
   store, player, report, draw,
@@ -55,6 +56,7 @@ export function createGalleryActions({
     {action: 'source', label: t('menu.openSource')},
     {action: 'copy', label: t('menu.copySource')},
     {type: 'divider'},
+    {action: 'forget-watch', label: t('menu.removeFromHistory')},
     {action: 'delete', label: t('menu.delete'), danger: true},
   ];
 
@@ -138,10 +140,13 @@ export function createGalleryActions({
       menuItems: withoutStrayDividers([...playlistsRow, ...menuItems].filter(entry => entry.action === 'save-file'
         ? Boolean(item.sourceRef)
         : entry.action === 'download-format' ? Boolean(sourceUrlFor(item) && openFormatDownload)
-        : entry.action === 'delete' ? document.body.dataset.canDelete !== 'false' : true)),
+        : entry.action === 'delete' ? document.body.dataset.canDelete !== 'false'
+          : entry.action === 'forget-watch' ? Boolean(item.watch?.count || item.watch?.lastCompletedAt) : true)),
       // This archive saves a resumable position locally, so its gallery,
       // favourite shelf, and related cards should expose that progress.
       showSavedProgress: true,
+      // Only the gallery in watch order shows how often (gallery-controller.js).
+      showWatchCount: false,
       dataset: {'data-favourite': String(item.favourite)},
       menuOpen: openMenu.surface === surface && openMenu.id === item.id,
       menuClosing: closingMenus.has(menuKey({surface, id: item.id})),
@@ -178,6 +183,10 @@ export function createGalleryActions({
         const sourceUrl = sourceUrlFor(target);
         try {
           if (action === 'delete') await deleteVideo(target);
+          if (action === 'forget-watch') {
+            await forgetWatch(target.id);
+            store.updateItemAtRef(target.id, item => { item.watch = withoutHistory(item.watch); });
+          }
           if (action === 'show-playlists' && target.facets?.collections?.length) {
             filterByFacet('playlist', target.facets.collections[0]);
           }

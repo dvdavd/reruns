@@ -1,6 +1,7 @@
 """Playlists, favourites and deleting items."""
 from __future__ import annotations
 
+import sqlite3
 from http import HTTPStatus
 from .playlists import video_source
 
@@ -103,6 +104,43 @@ class LibraryRoutes:
                             "Could not persist favourite state")
             return
         self._send_json({"id": key, "favourite": saved}, head_only=False)
+
+    def _history_user(self) -> int | None:
+        return self.account["id"] if self.auth else None
+
+    def _record_watch(self) -> None:
+        payload = self._read_json()
+        key, event = payload.get("id"), payload.get("event")
+        if not isinstance(key, str) or not key or event not in ("watched", "completed"):
+            self.send_error(HTTPStatus.BAD_REQUEST, "Expected an item id and a watch event")
+            return
+        if not any(item["_key"] == key for item in self._visible_items()):
+            self.send_error(HTTPStatus.NOT_FOUND, "No library holds that item")
+            return
+        try:
+            entry = self.history.record(self._history_user(), key, event)
+        except (OSError, sqlite3.Error):
+            self.send_error(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not save the watch history")
+            return
+        self._send_json({"id": key, "watch": entry}, head_only=False)
+
+    def _forget_watch(self) -> None:
+        """One video's entry with an id, or the whole history with all: true.
+        An id need not still be in a library: a deleted video's entry is
+        exactly the kind a viewer might want gone."""
+        payload = self._read_json()
+        key = payload.get("id")
+        if payload.get("all") is True:
+            key = None
+        elif not isinstance(key, str) or not key:
+            self.send_error(HTTPStatus.BAD_REQUEST, "Expected an item id or all")
+            return
+        try:
+            self.history.forget(self._history_user(), key)
+        except (OSError, sqlite3.Error):
+            self.send_error(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not save the watch history")
+            return
+        self._send_json({"id": key, "forgotten": True}, head_only=False)
 
     def _set_favourite_setting(self, noun: str, save) -> None:
         """A favourite channel or playlist, which the settings keep by id."""

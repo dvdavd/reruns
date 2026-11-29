@@ -162,6 +162,8 @@ const gallery = createGalleryController({
   sortControl: document.querySelector('#gallery-sort'),
   sortTrigger: document.querySelector('#gallery-sort-trigger'),
   sortMenu: document.querySelector('#gallery-sort-menu'),
+  historyClear: document.querySelector('#gallery-history-clear'),
+  historyDialog: document.querySelector('#history-clear-dialog'),
   layoutControl: document.querySelector('#gallery-layout'),
   tracklist: document.querySelector('#playlist-tracklist'),
   deleteDialog: document.querySelector('#delete-dialog'),

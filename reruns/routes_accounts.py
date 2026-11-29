@@ -286,6 +286,10 @@ class AccountRoutes:
             return True
         if path == "/api/playlists":
             return True
+        if path == "/api/watch":
+            return bool(self._allowed_item(str(self._read_json().get("id") or "")))
+        if path == "/api/watch/forget":
+            return True
         if path in ("/api/item/subtitles", "/api/item/refresh"):
             return bool(self.account["fetch"] and self._allowed_item(str(self._read_json().get("id") or "")))
         if path in ("/api/favourite", "/api/favourite-channel", "/api/favourite-playlist", "/api/playlist-order"):

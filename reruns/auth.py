@@ -496,6 +496,10 @@ class AuthStore:
             else:
                 db.execute("INSERT OR REPLACE INTO personal VALUES(?,?,?,?)", (user_id, kind, key, json.dumps(value)))
 
+    def clear_personal(self, user_id: int, kind: str) -> None:
+        with self._lock, self._db() as db:
+            db.execute("DELETE FROM personal WHERE user_id=? AND kind=?", (user_id, kind))
+
     def set_preferences(self, user_id: int, changes: dict) -> None:
         """Several preferences at once, in one transaction: resume positions
         arrive in batches. A None clears the choice, handing the key back to the

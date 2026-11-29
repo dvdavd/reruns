@@ -639,7 +639,7 @@ test('turning a playlist round is the sort control\'s arrow, and the popup\'s', 
   // rather than flipping a direction this view would forget.
   assert.match(gallery, /if \(button\.pressed && button\.mode === 'playlist'\)/);
   assert.match(gallery, /togglePlaylistDirection\(String\(view\.id\), isReversed\(shown\)\)/);
-  assert.match(gallery, /drawSort\(Boolean\(playlist\), isReversed\(shown\)\)/);
+  assert.match(gallery, /drawSort\(Boolean\(playlist\), isReversed\(shown\), history\)/);
   const player = await readFile('web/player-controller.js', 'utf8');
   assert.match(player, /\[data-playlist-reverse\]/);
   assert.match(player, /setPlaylistDirectionToggle/);

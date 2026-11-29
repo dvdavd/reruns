@@ -122,7 +122,7 @@ export function createPlayerController(page, report, {openAppearance} = {}) {
   // page showing to refit.
   let refitSettingsPage = null;
   const timeline = createPlayerTimeline({page, element, mediaPlayer, seekInput, chapterMarkers, halfThumb, onAspect: setAspect,
-    refitSettings: name => refitSettingsPage?.(name)});
+    refitSettings: name => refitSettingsPage?.(name), getItems: () => getItems()});
 
   // Which copy of a video plays here, and what to fetch when none will.
   const formatChooser = createFormatChooser();

@@ -1,6 +1,7 @@
 import {formatPlayerTime, tileBackgroundPosition} from 'media-ui';
 import {iconMarkup} from './icon.js';
 import {SPEED_GLYPH_MARKUP} from './player-speed-glyph.js';
+import {createChannelImages} from './channel-image.js';
 import {createDrawerControls} from './drawer.js';
 import {t} from './i18n.js';
 import {
@@ -8,6 +9,7 @@ import {
   loadSponsorBlockEnabled, saveCategoryActions, saveChannelOverrides, saveSponsorBlockEnabled,
   segmentActionAt, sponsorModeLabels, sponsorBlockEnabledFor,
 } from './sponsorblock-settings.js';
+import {createChannelOverrides} from './sponsorblock-overrides.js';
 import {
   activeChapterIndex, sponsorCategories, SPONSOR_COLOURS, sponsorGradient,
   sponsorSegments,
@@ -15,7 +17,7 @@ import {
 
 export function createPlayerTimeline({
   page, element, mediaPlayer, seekInput,
-  chapterMarkers, halfThumb, onAspect, refitSettings = () => {},
+  chapterMarkers, halfThumb, onAspect, refitSettings = () => {}, getItems = () => [],
 }) {
   let chapters = [];
   let chapterDuration = 0;
@@ -166,9 +168,6 @@ export function createPlayerTimeline({
   const sponsorDrawerControls = createDrawerControls(sponsorDrawer);
   const sponsorGlobalToggle = sponsorDrawer.querySelector('[data-sponsorblock-global]');
   const sponsorOptions = sponsorDrawer.querySelector('[data-sponsorblock-options]');
-  const sponsorOverrideList = sponsorDrawer.querySelector('[data-sponsorblock-overrides]');
-  const sponsorOverrideEmpty = sponsorDrawer.querySelector('[data-sponsorblock-overrides-empty]');
-  const sponsorOverrideSearch = sponsorDrawer.querySelector('[data-sponsorblock-overrides-search]');
   const sponsorPlayerRow = page.querySelector('[data-sponsorblock-player-row]');
   // The menu's row and its SponsorBlock page each have the switch for this
   // video, and both say the same.
@@ -179,36 +178,6 @@ export function createPlayerTimeline({
   const inheritedSponsorEnabled = () => sponsorBlockEnabledFor(
     sponsorChannelKey, sponsorGlobalEnabled, sponsorChannelOverrides,
   );
-
-  function drawChannelOverrides() {
-    const query = sponsorOverrideSearch.value.trim().toLocaleLowerCase();
-    const saved = [...sponsorChannelOverrides.entries()];
-    const rows = saved.filter(([, override]) => override.name.toLocaleLowerCase().includes(query)).sort((a, b) =>
-      a[1].name.localeCompare(b[1].name)).map(([key, override]) => {
-      const row = document.createElement('div');
-      row.className = 'sponsorblock-override-row';
-      const text = document.createElement('span');
-      text.innerHTML = '<strong></strong><small></small>';
-      text.querySelector('small').textContent = t(override.enabled ? 'sponsor.alwaysOn' : 'sponsor.alwaysOff');
-      text.querySelector('strong').textContent = override.name;
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = t('sponsor.useDefault');
-      remove.addEventListener('click', () => {
-        sponsorChannelOverrides.delete(key);
-        saveChannelOverrides(sponsorChannelOverrides);
-        if (key === sponsorChannelKey) applySponsorPreference();
-        drawChannelOverrides();
-      });
-      row.append(text, remove);
-      return row;
-    });
-    sponsorOverrideList.replaceChildren(...rows);
-    // Searching nothing is pointless, so the box only appears once there is something to find.
-    sponsorOverrideSearch.hidden = !saved.length;
-    sponsorOverrideEmpty.textContent = saved.length ? t('sponsor.noMatch') : t('sponsor.noOverrides');
-    sponsorOverrideEmpty.hidden = Boolean(rows.length);
-  }
 
   /** Off hides the segments, stops skipping and stops asking SponsorBlock at
    *  all; the per-category choices are kept for when it is switched back on. */
@@ -252,13 +221,21 @@ export function createPlayerTimeline({
       });
       saveChannelOverrides(sponsorChannelOverrides);
       sponsorVideoOverride = null;
-      drawChannelOverrides();
+      channelOverrides.draw();
       applySponsorPreference();
     });
   }
   sponsorDrawer.querySelector('[data-sponsorblock-close]').addEventListener('click', sponsorDrawerControls.close);
-  sponsorOverrideSearch.addEventListener('input', drawChannelOverrides);
-  drawChannelOverrides();
+  const channelOverrides = createChannelOverrides({
+    root: sponsorDrawer.querySelector('.sponsorblock-overrides'),
+    overrides: sponsorChannelOverrides, getItems,
+    getGlobalEnabled: () => sponsorGlobalEnabled,
+    loadImage: createChannelImages(),
+    onChange(key) {
+      saveChannelOverrides(sponsorChannelOverrides);
+      if (key === sponsorChannelKey) applySponsorPreference();
+    },
+  });
 
   /** One row per category: the familiar SponsorBlock colour and a compact
    *  segmented control. Icon buttons make the four actions comparable at a
@@ -515,7 +492,12 @@ export function createPlayerTimeline({
 
   return {
     drawChapters, loadSponsorSegments,
-    openSponsorBlock: sponsorDrawerControls.open,
+    // The library may have loaded since the rows were last drawn, which the
+    // pictures and the picker both read from.
+    openSponsorBlock() {
+      channelOverrides.draw();
+      sponsorDrawerControls.open();
+    },
     setItem(item) {
       sponsorVideoOverride = null;
       sponsorChannelKey = String(item.facets?.owner?.id || item.facets?.owner?.name || '');

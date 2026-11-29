@@ -628,6 +628,11 @@
                 popovertarget="gallery-sort-menu">
           <span data-sort-trigger-label></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/media-ui/shared/icons.svg#chevron-down"/></svg>
         </button>
+        <button id="gallery-history-clear" class="library-row-action gallery-history-clear" type="button" hidden
+                title="Clear watch history…" aria-label="Clear watch history…"
+                data-i18n-attrs="title:sort.clearHistory,aria-label:sort.clearHistory">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/media-ui/shared/icons.svg#eraser"/></svg>
+        </button>
         <div id="gallery-sort-menu" class="menu-popover download-profile-menu channel-download-profile-menu gallery-sort-menu"
              popover="auto" role="menu" aria-label="Sort videos" data-i18n-attrs="aria-label:sort.group"></div>
       </div>
@@ -1196,11 +1201,11 @@
       <section class="sponsorblock-overrides" aria-labelledby="sponsorblock-overrides-title">
         <h3 id="sponsorblock-overrides-title" data-i18n="sponsor.overrides">Channel overrides</h3>
         <div class="sponsorblock-block sponsorblock-overrides-block">
-          <input type="search" placeholder="Search channels" aria-label="Search channel overrides"
+          <input type="search" placeholder="Add a channel" aria-label="Find a channel in the library to override"
                  data-i18n-attrs="placeholder:sponsor.searchPlaceholder,aria-label:sponsor.searchLabel"
-                 data-sponsorblock-overrides-search>
-          <p data-sponsorblock-overrides-empty data-i18n="sponsor.noOverrides">No channel overrides yet.</p>
-          <div data-sponsorblock-overrides></div>
+                 autocomplete="off" data-sponsorblock-channel-search>
+          <div class="sponsorblock-override-list" data-sponsorblock-overrides></div>
+          <div class="sponsorblock-channel-results" data-sponsorblock-channel-results hidden></div>
         </div>
       </section>
       <p class="sponsorblock-attribution" data-i18n="sponsor.attribution">Uses SponsorBlock data licensed under CC BY-NC-SA 4.0 from
@@ -1220,6 +1225,22 @@
       <button class="confirm-dialog-button danger" type="button" data-delete-selected data-i18n="delete.selected">Delete selected</button>
       <button class="confirm-dialog-button danger" type="button" data-delete-all data-i18n="delete.all">Delete all</button>
     </div>
+  </dialog>
+
+  <dialog id="history-clear-dialog" class="confirm-dialog" aria-labelledby="history-clear-title">
+    <form method="dialog">
+      <h2 id="history-clear-title" data-i18n="sort.clearHistoryTitle">Clear your watch history?</h2>
+      <ul class="confirm-dialog-note">
+        <li data-i18n="sort.clearHistoryLast">When you last watched each video</li>
+        <li data-i18n="sort.clearHistoryFinished">Which videos you finished</li>
+        <li data-i18n="sort.clearHistoryCount">How often you watched them</li>
+      </ul>
+      <p class="confirm-dialog-note" data-i18n="sort.clearHistoryKept">Resume positions are kept.</p>
+      <div class="confirm-dialog-actions">
+        <button class="confirm-dialog-button" type="submit" value="cancel" autofocus data-i18n="common.cancel">Cancel</button>
+        <button class="confirm-dialog-button danger" type="submit" value="clear" data-i18n="sort.clearHistoryConfirm">Clear history</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="password-dialog" class="confirm-dialog" aria-labelledby="password-dialog-title">

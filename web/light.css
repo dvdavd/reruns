@@ -386,6 +386,8 @@
 }
 :root[data-theme="light"] .statistics-ranking button { background: #e9eaf0; color: #454a59; }
 :root[data-theme="light"] .statistics-ranking button:is(:hover, :focus-visible) { background: #dfe1e9; color: #202431; }
+:root[data-theme="light"] .sponsorblock-override-avatar { background: rgb(32 35 59 / .08); }
+:root[data-theme="light"] .sponsorblock-channel-result:is(:hover, :focus-visible) { background: rgb(32 35 59 / .08); }
 :root[data-theme="light"] .archive-comments-refresh { background: #e9eaf0; color: #454a59; }
 :root[data-theme="light"] .archive-comments-refresh:is(:hover, :focus-visible):not(:disabled) { background: #dfe1e9; color: #202431; }
 :root[data-theme="light"] .statistics-ranking button[aria-pressed="true"] {

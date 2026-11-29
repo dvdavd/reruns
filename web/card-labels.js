@@ -20,6 +20,7 @@ export function cardLabels({noun = 'videos', play = 'card.play', addPerson = 'ca
     showPlaylists: values => t('card.showPlaylists', values),
     playlistsChip: values => plural('count.playlistsChip', values.count),
     showVideosIn: values => t('card.showVideosIn', values),
+    watches: values => plural('card.watches', values.count),
     filterBy: values => t('card.filterBy', values), toggleFavourite: values => t('card.toggleFavourite', values),
   };
 }

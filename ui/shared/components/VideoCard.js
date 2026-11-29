@@ -43,6 +43,7 @@ export const DEFAULT_LABELS = {
   inPlaylists: 'In {count} playlists', showPlaylists: 'Show the {count} playlists this video is in',
   playlistsChip: '{count} playlists', showVideosIn: 'Show videos in {name}',
   filterBy: 'Filter by {name}', toggleFavourite: 'Toggle favourite for {name}',
+  watches: '{count} watches',
 };
 export const say = createSay(DEFAULT_LABELS);
 
@@ -157,6 +158,8 @@ export function VideoCard({
   partIndex = 0,
   libraryCard = true,
   showSavedProgress = false,
+  // The count of watches, where a consumer keeps one and the view is about it.
+  showWatchCount = true,
   hidden = false,
   accent,
   thumbnailUrlFor,
@@ -231,8 +234,9 @@ export function VideoCard({
            data-missing=${thumbnailUrl ? undefined : ''}
            onError=${markThumbnailMissing} onLoad=${clearThumbnailMissing} />
       <span class="thumbnail-chip-row">
-        <span class="quality-chip watch-count-chip" hidden=${!view.watch.count}
-              aria-label=${`${view.watch.count} watches`} title=${`${view.watch.count} watches`}>
+        <span class="quality-chip watch-count-chip" hidden=${!(showWatchCount && view.watch.count)}
+              aria-label=${say(labels, 'watches', {count: view.watch.count})}
+              title=${say(labels, 'watches', {count: view.watch.count})}>
           <${EyeIcon} /><span>${view.watch.count}</span>
         </span>
         ${multipart && html`

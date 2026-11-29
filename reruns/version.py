@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-APP_VERSION = "0.8.26"
+APP_VERSION = "0.8.27"
 
 
 def _revision() -> str:

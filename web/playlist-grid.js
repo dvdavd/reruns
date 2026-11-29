@@ -164,7 +164,7 @@ export function createPlaylistCards({onPlay, onOpen, opensAsList = () => false, 
         key=${item.id} item=${item} partIndex=${partIndex}
         labels=${labels}
         loadOwnerPortrait=${loadOwnerPortrait && (owner => loadOwnerPortrait(owner.id))}
-        durationInCorner=${true}
+        durationInCorner=${true} showWatchCount=${false}
         thumbnailSizes=${cardThumbnailSizes()}
         channelMetadata=${[runtimeLabel(playlist.items)]}
         dataset=${{'data-playlist-card': playlist.id, 'data-part-id': showing?.id || '',

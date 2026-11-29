@@ -11,6 +11,13 @@ import {t} from './i18n.js';
 // after this module loads.
 const option = mode => ({mode, get label() { return t(`sort.${mode}`); }});
 export const SORT_OPTIONS = ['latest', 'name', 'duration', 'size'].map(option);
+/** The sorts by the account's own watching, after the others. Each shows only
+ *  what its history has: what was ever watched, or ever finished. */
+export const HISTORY_SORTS = ['played', 'completed', 'watches'].map(option);
+const HISTORY_FIELDS = {played: 'lastPlayedAt', completed: 'lastCompletedAt', watches: 'count'};
+export const isHistorySort = mode => Object.hasOwn(HISTORY_FIELDS, mode);
+/** Whether an item belongs in a sort's list at all. */
+export const inSort = (mode, item) => !isHistorySort(mode) || Boolean(item.watch?.[HISTORY_FIELDS[mode]]);
 /** A playlist view also offers its own order, which is where it starts. */
 export const PLAYLIST_SORT = option('playlist');
 
@@ -39,7 +46,7 @@ export function effectiveSort(sort, {playlist = false} = {}) {
 /** Each sort button's state. Pressing the active one again reverses it. */
 export function sortButtons({sort, directions = {}, playlist = false, playlistReversed = false}) {
   const active = effectiveSort(sort, {playlist});
-  return [...(playlist ? [PLAYLIST_SORT] : []), ...SORT_OPTIONS].map(({mode, label}) => {
+  return [...(playlist ? [PLAYLIST_SORT] : []), ...SORT_OPTIONS, ...HISTORY_SORTS].map(({mode, label}) => {
     const pressed = mode === active;
     const ownOrder = mode === PLAYLIST_SORT.mode;
     // A playlist's direction belongs to the playlist and is saved with it,
@@ -48,6 +55,8 @@ export function sortButtons({sort, directions = {}, playlist = false, playlistRe
       ? (playlistReversed ? 'desc' : 'asc') : directionOf(mode, directions);
     return {
       mode, label, pressed, direction,
+      // Where it sits in the folded menu, between dividers.
+      group: ownOrder ? 'playlist' : isHistorySort(mode) ? 'history' : 'library',
       text: pressed ? `${label} ${direction === 'asc' ? '↑' : '↓'}` : label,
       ariaLabel: !pressed ? t('sort.by', {label})
         : ownOrder
