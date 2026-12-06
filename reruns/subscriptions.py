@@ -19,7 +19,7 @@ from pathlib import Path
 from collections.abc import Callable
 
 from .downloads import (CHANNEL_PAGE, Downloader, canonical_url, cookie_arguments,
-                        subscription_kind, validate_options)
+                        site_arguments, subscription_kind, validate_options)
 
 log = logging.getLogger(__name__)
 
@@ -459,7 +459,8 @@ class Subscriptions:
                 # its first and all of it is recorded.
                 window = (["--playlist-items", f":{max(SEED_WINDOW, keep)}"]
                           if subscription_kind(url) == "channel" else [])
-                command = [self.binary, *cookies, "--flat-playlist", "--dump-single-json",
+                command = [self.binary, *cookies, *site_arguments(self.binary, url),
+                           "--flat-playlist", "--dump-single-json",
                            "--skip-download", "--yes-playlist", *window, "--", url]
                 process = subprocess.run(command, capture_output=True, text=True, timeout=1800)
             if process.returncode:

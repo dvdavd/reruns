@@ -60,19 +60,18 @@ test('a degenerate sheet does not divide by zero', () => {
 
 test('the preview tracks the pointer and sits above the bar', () => {
   const placement = previewPlacement({
-    rootRect: {left: 10, top: 20},
+    rootRect: {left: 10, top: 20, bottom: 500},
     seekRect: {left: 30, top: 200, width: 400},
     ratio: 0.5,
-    previewHeight: 60,
   });
   assert.equal(placement.left, 30 - 10 + 0.5 * 400);
-  assert.equal(placement.top, 200 - 20 - 60 - 20);
+  assert.equal(placement.bottom, 500 - 200 + 20);
 });
 
 test('the preview follows the thumb, not the whole bar', () => {
   const at = ratio => previewPlacement({
     rootRect: {left: 0, top: 0}, seekRect: {left: 0, top: 100, width: 400},
-    ratio, previewHeight: 10, thumb: 14,
+    ratio, thumb: 14,
   }).left;
   assert.equal(at(0), 7);
   assert.equal(at(0.5), 200);
@@ -82,7 +81,7 @@ test('the preview follows the thumb, not the whole bar', () => {
 test('the preview stays on the bar at either end', () => {
   const at = ratio => previewPlacement({
     rootRect: {left: 0, top: 0}, seekRect: {left: 0, top: 100, width: 200},
-    ratio, previewHeight: 10,
+    ratio,
   }).left;
   assert.equal(at(-1), 0);
   assert.equal(at(2), 200);

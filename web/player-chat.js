@@ -163,7 +163,7 @@ export function createChatSection(page, {video, canFetch = () => false, fetchCha
   const home = node.parentElement;
   const stage = page.querySelector('.archive-watch-stage');
   const player = video.closest('.media-player');
-  const overlay = player ? createChatOverlay(node, player) : null;
+  const overlay = player ? createChatOverlay(node, player, {onDock: dock}) : null;
   const roomBeside = matchMedia(ROOM_BESIDE);
   const roomAutomatic = matchMedia(ROOM_AUTOMATIC);
   const roomPinned = matchMedia(ROOM_PINNED);
@@ -330,8 +330,21 @@ export function createChatSection(page, {video, canFetch = () => false, fetchCha
     }));
   }
 
+  /** Dock and Float, in a window: docking is Beside the player there, and
+   *  floating is Over the picture. In fullscreen, or with no room for a
+   *  column, the overlay docks inside the player as before. */
+  function dock(docking) {
+    if (!docking && where === 'beside') { choose('overlay'); return true; }
+    const fullscreen = document.fullscreenElement === player;
+    if (docking && !fullscreen && roomBeside.matches && !roomPinned.matches) { choose('beside'); return true; }
+    return false;
+  }
+
   function choose(value) {
     choice = chosenPosition(value);
+    // Chosen, Over the picture floats over it: docked in a window it would
+    // be the fullscreen column, which Beside the player does better.
+    if (choice === 'overlay') overlay?.undock();
     try { preferences.setItem(POSITION_KEY, choice); } catch {}
     place();
   }
@@ -371,7 +384,7 @@ export function createChatSection(page, {video, canFetch = () => false, fetchCha
     toggle.hidden = where === 'beside' || where === 'pinned';
     list.hidden = !open;
     if (!open) status.hidden = true;
-    overlay?.set(where === 'overlay', open);
+    overlay?.set(where === 'overlay', open, {beside: where === 'beside'});
     drawBar();
     const alongside = where === 'beside' || where === 'pinned';
     const there = alongside ? 'below' : 'beside';
@@ -421,6 +434,12 @@ export function createChatSection(page, {video, canFetch = () => false, fetchCha
    *  list, keeps the windows already held. */
   function locate() {
     const fullscreen = Boolean(player) && document.fullscreenElement === player;
+    // Docked in fullscreen and back in a window, the chat docks the window's
+    // way, beside the player.
+    if (!fullscreen && choice === 'overlay' && overlay?.docked && roomBeside.matches && !roomPinned.matches) {
+      choice = 'beside';
+      try { preferences.setItem(POSITION_KEY, choice); } catch {}
+    }
     const next = unsaved() ? 'below'
       : placement(choice, {beside: roomBeside.matches, automatic: roomAutomatic.matches, pinned: roomPinned.matches, fullscreen});
     const moved = next !== where;
@@ -497,9 +516,11 @@ export function createChatSection(page, {video, canFetch = () => false, fetchCha
     if (where === 'overlay' && event.target.closest('[data-chat-at]')) event.stopPropagation();
   });
   // Inside the player, a click on the chat's buttons would also reach the
-  // player's own handlers and pause, or a double click go fullscreen.
+  // player's own handlers and pause, or a double click go fullscreen. Judged
+  // by the click's own path, not where the chat is now: Dock moves it beside
+  // the player before the click bubbles, and the player still hears it.
   for (const type of ['click', 'dblclick']) {
-    node.addEventListener(type, event => { if (where === 'overlay') event.stopPropagation(); });
+    node.addEventListener(type, event => { if (player && event.composedPath().includes(player)) event.stopPropagation(); });
   }
   document.addEventListener('fullscreenchange', place);
   roomBeside.addEventListener('change', place);

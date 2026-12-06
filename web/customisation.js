@@ -2,7 +2,7 @@ import {escapeMarkup} from 'media-ui';
 import {createDrawerControls} from './drawer.js';
 import {preferences} from './preferences.js';
 import {DEFAULT_LOCALE, LOCALES, t} from './i18n.js';
-import {PALETTES, gradientAt, paletteGradient, paletteStyle} from './palette.js';
+import {PALETTES, paletteGradient, paletteStyle} from './palette.js';
 
 const PALETTE_PROPERTIES = ['--button-hue', '--theme-hue', '--color-accent', '--color-accent-strong', '--logo-gradient', '--logo-1', '--logo-2', '--logo-3', '--logo-4'];
 // This module runs only once the whole module graph has loaded, well after the
@@ -165,7 +165,6 @@ function sync(name) {
   // Each option's one-line note shows only while it is the chosen one, so a
   // setting costs a line however many options it has.
   for (const note of inDrawer(`[data-note-for="${name}"]`)) note.hidden = note.dataset.noteValue !== shown;
-  for (const text of inDrawer(`[data-selected-name="${name}"]`)) text.textContent = t(`${name}.${shown}`);
   for (const note of inDrawer('[data-glow-held-back]')) note.hidden = !glowHeldBack();
   setting.apply?.(current[name]);
   if (setting.event) window.dispatchEvent(new Event(setting.event));
@@ -193,13 +192,8 @@ export function createCustomisationUI(element, {report} = {}) {
   // in the markup, so a palette is added in one place.
   drawer.querySelector('[data-palette-choices]').append(...Object.entries(PALETTES).map(([key, palette]) => {
     const label = document.createElement('label');
-    label.innerHTML = `<input type="radio" name="palette" value="${key}"><span class="preview-palette" aria-hidden="true"><span class="preview-logo"></span><span class="preview-button"></span><span class="preview-button preview-button-last"></span></span><span class="choice-name sr-only">${escapeMarkup(t(`palette.${key}`))}</span>`;
-    label.title = t(`palette.${key}`);
-    const preview = label.querySelector('.preview-palette');
-    preview.style.setProperty('--preview-gradient', paletteGradient(palette));
-    preview.style.setProperty('--preview-reference', gradientAt(palette.stops, 5 / 8, palette.spread));
-    preview.style.setProperty('--preview-first', gradientAt(palette.stops, 1 / 8, palette.spread));
-    preview.style.setProperty('--preview-last', gradientAt(palette.stops, 7 / 8, palette.spread));
+    label.innerHTML = `<input type="radio" name="palette" value="${key}"><span class="palette-bar" aria-hidden="true"></span><span class="choice-name">${escapeMarkup(t(`palette.${key}`))}</span><span class="choice-radio" aria-hidden="true"></span>`;
+    label.style.setProperty('--palette-gradient', paletteGradient(palette));
     return label;
   }));
   drawer.querySelector('[data-customisation-close]').addEventListener('click', controls.close);

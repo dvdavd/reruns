@@ -39,7 +39,7 @@ import urllib.request
 from datetime import datetime, UTC
 from pathlib import Path
 
-from .downloads import cookie_arguments
+from .downloads import cookie_arguments, site_arguments
 from .subscriptions import CHANNEL_PAGE, subscription_kind
 
 log = logging.getLogger(__name__)
@@ -267,9 +267,9 @@ class Browser:
     def _list(self, target: str, kind: str, count: int) -> dict:
         cookies = getattr(self.downloader, "cookies", None)
         with cookie_arguments(cookies) as cookie_args:
-            command = [self.binary, *cookie_args, "--ignore-config", "--no-warnings",
-                       "--flat-playlist", "--dump-single-json", "--skip-download",
-                       "--yes-playlist"]
+            command = [self.binary, *cookie_args, *site_arguments(self.binary, target),
+                       "--ignore-config", "--no-warnings", "--flat-playlist", "--dump-single-json",
+                       "--skip-download", "--yes-playlist"]
             # YouTube's flat entries have relative posting text, not an exact
             # upload date. Ask its tab extractor to turn that text into an
             # approximate timestamp for the panel's date line.

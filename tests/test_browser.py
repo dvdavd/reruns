@@ -686,7 +686,7 @@ class AutoplayTests(_BrowserCase):
         self.assertEqual(page.evaluate(f"localStorage.getItem('{AUTOPLAY_KEY}')"), "playlist")
         self.assertEqual(self.failures, [])
 
-    def test_the_speed_figure_drags_in_tenths_and_the_buttons_stride(self):
+    def test_the_speed_figure_drags_in_twentieths_and_the_buttons_stride(self):
         page = self.open_page()
         page.click('.thumbnail-button[aria-label="View details for Smoke Lesson One"]')
         page.wait_for_selector("#archive-player:not([hidden])")
@@ -698,14 +698,14 @@ class AutoplayTests(_BrowserCase):
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         page.mouse.move(x, y)
         page.mouse.down()
+        # Three of the dial's 8px steps.
         page.mouse.move(x + 24, y, steps=4)
-        self.assertEqual(figure.inner_text(), "1.3x")
+        self.assertEqual(figure.inner_text(), "1.15x")
         page.mouse.up()
-        self.assertEqual(page.evaluate(rate), 1.3)
-        page.click('[data-speed-step="1"]')
-        page.click('[data-speed-step="1"]')
-        self.assertEqual(figure.inner_text(), "1.75x")
-        for shown in ("2x", "2.5x", "3x"):
+        self.assertEqual(page.evaluate(rate), 1.15)
+        # The buttons go on from between their stops to the next one. The
+        # figure keeps two places, so a twentieth always reads the same width.
+        for shown in ("1.25x", "1.50x", "1.75x", "2.00x", "2.50x", "3.00x"):
             page.click('[data-speed-step="1"]')
             self.assertEqual(figure.inner_text(), shown)
         self.assertEqual(page.evaluate(rate), 3)

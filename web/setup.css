@@ -39,7 +39,7 @@ body.wizard-stage { display: grid; place-items: center; padding: 24px 16px; }
 /* Its glass and edge are popups.css's, shared with the app's dialogs. */
 .wizard {
   position: relative; z-index: 1;
-  display: grid; grid-template-columns: 320px minmax(0, 1fr);
+  display: grid; grid-template-columns: 280px minmax(0, 1fr);
   width: min(100%, 900px); min-height: 560px;
   border-radius: 28px;
   /* The welcome side deepens popups.css's glass a shade with its own fill. */
@@ -90,7 +90,7 @@ body.wizard-stage { display: grid; place-items: center; padding: 24px 16px; }
 .wizard-name { margin: 0; color: var(--glass-ink); font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
 .wizard-version { margin: 8px 0 0; color: color-mix(in srgb, var(--glass-ink) 50%, transparent); font-size: var(--wizard-small); font-variant-numeric: tabular-nums; }
 .wizard-version[hidden] { display: none; }
-.wizard-welcome { max-width: 26ch; margin: 22px 0 0; color: color-mix(in srgb, var(--glass-ink) 77%, transparent); font-size: 16px; line-height: 1.5; text-wrap: balance; }
+.wizard-welcome { margin: 22px 0 0; color: color-mix(in srgb, var(--glass-ink) 77%, transparent); font-size: 16px; line-height: 1.5; text-wrap: balance; }
 
 .wizard-progress { display: grid; gap: 4px; margin: auto 0 0; padding: 28px 0 0; list-style: none; counter-reset: step; }
 .wizard-progress[hidden], .wizard-progress li[hidden] { display: none; }
@@ -309,6 +309,6 @@ ol.wizard-howto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10p
   .wizard-logo { grid-row: span 2; width: 64px; height: 38px; margin: 0; }
   .wizard-name { font-size: 26px; }
   .wizard-version { margin-top: 4px; }
-  .wizard-welcome, .wizard-progress { display: none; }
+  .wizard-progress { display: none; }
   .wizard-pages { padding: 24px 22px 22px; border-radius: 0; }
 }

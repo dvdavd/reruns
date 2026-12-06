@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {bufferAhead, statsRows} from '../web/player-stats.js';
+import {STATS_GROUPS, bufferAhead, statsRows} from '../web/player-stats.js';
 
 const ranges = (...pairs) => ({length: pairs.length, start: i => pairs[i][0], end: i => pairs[i][1]});
 
@@ -22,7 +22,7 @@ test('the panel names the copy, how it is delivered and what the element is doin
       quality: {droppedVideoFrames: 3, totalVideoFrames: 300}},
     viewport: {width: 960, height: 540, pixelRatio: 2}}));
   assert.equal(rows.get('Source'), 'Youtube:jNQ');
-  assert.equal(rows.get('Library file'), 'abc-2');
+  assert.equal(rows.get('Metadata'), 'abc-2');
   assert.equal(rows.get('Delivery'), 'Remuxed to MP4 (video/mp4; codecs="vp09")');
   assert.equal(rows.get('Encoded'), '1920×1080 · 30 fps · 2.50 Mbps');
   assert.equal(rows.get('Frames'), '3 dropped of 300');
@@ -31,4 +31,13 @@ test('the panel names the copy, how it is delivered and what the element is doin
   assert.equal(rows.get('Remux stream'), 'from 8.00s · appended to 42.00s');
   assert.equal(rows.get('Viewport'), '960×540 @ 2x');
   assert.equal(rows.has('File size'), false);
+});
+
+test('rows come grouped into the panel\'s sections, in their order', () => {
+  const rows = statsRows({item: {id: 'abc', parts: [{filename: 'a.mkv', codec: 'avc1'}]},
+    source: {}, video: {currentTime: 1, playbackRate: 1, buffered: ranges(), readyState: 4, networkState: 1, volume: 1}});
+  const order = rows.map(([, , group]) => STATS_GROUPS.indexOf(group));
+  assert.ok(order.every(index => index >= 0));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.equal(new Map(rows.map(([label, , group]) => [label, group])).get('Volume'), 'playback');
 });

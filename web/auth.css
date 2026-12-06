@@ -10,9 +10,6 @@
    whole panel is that side, so the spill covers it all, round every corner. */
 .auth-card .wizard-spill { border-radius: inherit; }
 .auth-card .wizard-welcome { margin: 14px 0 26px; }
-/* The wizard's 26ch suits its welcome side; the invite's two sentences
-   wrapped into a narrow column inside the card. */
-.auth-card .wizard-welcome { max-width: none; }
 .auth-card form { display: grid; gap: 14px; width: 100%; }
 .auth-card input:is([type="text"], [type="password"]) {
   --field-bg: var(--glass-field-bg); --field-border: color-mix(in srgb, var(--glass-ink) 12%, transparent);
@@ -64,7 +61,7 @@
   .wizard.auth-card { padding: 32px 24px 26px; border-radius: 22px; }
   .auth-card .wizard-logo { width: 96px; height: 58px; margin-bottom: 18px; }
   .auth-card .wizard-name { font-size: 32px; }
-  .auth-card .wizard-welcome { display: block; margin: 10px 0 22px; }
+  .auth-card .wizard-welcome { margin: 10px 0 22px; }
   .confirm-dialog.auth-forgot { padding: 22px 20px 24px; }
   .auth-forgot-close { top: 12px; right: 12px; }
 }

@@ -481,7 +481,12 @@ body[data-card-size="large"] { --video-card-min: clamp(480px, 28vw, 700px); }
 .customisation-option-note { margin: 0; color: var(--shell-muted); font-size: var(--font-size-control); line-height: 1.4; }
 .customisation-option-note:empty { display: none; }
 /* A whole-row switch, its label lined up with the other settings' titles. */
-.customisation-setting > .customisation-switch { margin: -5px -8px; }
+.customisation-setting > .customisation-switch { width: calc(100% + 16px); margin: -5px -8px; }
+/* The row is a full-width button pulled out by its padding, so the label lines
+   up; without the extra width the pull only slid it left, and the switch sat
+   8px in from the segmented controls' edge. The switch is drawn flush with its
+   column too, rather than sitting on the inline box's baseline gap. */
+.customisation-setting > .customisation-switch > .settings-toggle { display: flex; justify-content: flex-end; }
 /* A settings row keeps to one line, but a note here is a sentence, and a
    long one ran on under the switch rather than wrapping beside it. */
 .customisation-setting > .customisation-switch > span:first-child { white-space: normal; }
@@ -512,18 +517,37 @@ body[data-card-size="large"] { --video-card-min: clamp(480px, 28vw, 700px); }
 .customisation-setting .statistics-ranking button { flex: 1 1 0; min-width: 0; height: 32px; justify-content: center; align-items: center; gap: 8px; }
 /* The theme's icons are drawn finer than the app's usual stroke. */
 .theme-icon { stroke-width: 1.25; }
-/* Language is a list, so a new one is one more row. */
-.customisation-list { display: grid; }
-.customisation-list label {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 11px 0; border-top: 1px solid var(--shell-line); cursor: pointer;
+/* Language and the palettes are lists of pill rows, each ending in a radio;
+   the chosen row takes the same highlight fill as a pressed pill above it
+   (library.css derives --highlight-fill and its foreground). A new language
+   or palette is one more row. The row is a fixed 36px rather than its text's
+   height plus padding: the bar and radio are 20px, set in 8px, so their
+   round ends share the row's centre only while it is exactly 36px, and a
+   taller line of text (another font, a larger size) made the gap round the
+   bar uneven. */
+.customisation-list { display: grid; gap: 4px; }
+:is(.customisation-list, .palette-swatches) label {
+  display: grid; align-items: center; gap: 8px; box-sizing: border-box; height: 36px; padding: 0 8px;
+  border-radius: 999px; white-space: nowrap; cursor: pointer; transition: background 140ms ease, color 140ms ease;
 }
-.customisation-list label:last-child { padding-bottom: 0; }
-.customisation-list label::after { content: '✓'; color: var(--color-accent); opacity: 0; }
-.customisation-list label:has(:checked)::after { opacity: 1; }
-.customisation-list label:has(:checked) { font-weight: 600; }
-.customisation-list label:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
-.customisation-list input { position: absolute; opacity: 0; pointer-events: none; }
+.customisation-list label { grid-template-columns: minmax(0, 1fr) 20px; padding-left: 12px; }
+/* Unchosen rows wear the segmented pills' resting fill and ink above them
+   (.statistics-ranking button), lit the same way under the pointer. */
+:is(.customisation-list, .palette-swatches) label:not(:has(:checked)) { background: rgba(255,255,255,.08); color: rgba(255,255,255,.72); }
+:is(.customisation-list, .palette-swatches) label:not(:has(:checked)):is(:hover, :has(:focus-visible)) { background: rgba(255,255,255,.16); color: #fff; }
+:is(.customisation-list, .palette-swatches) label:has(:checked) { background: var(--highlight-fill); color: var(--highlight-foreground); }
+:is(.customisation-list, .palette-swatches) input { position: absolute; opacity: 0; pointer-events: none; }
+/* Off, a quiet ring, so a column of them stays calm; on, the ring takes a
+   lighter shade of the row's fill and the dot the row's foreground (white,
+   or black on yellow), with the fill showing between them. */
+.choice-radio { position: relative; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid #ffffff40; border-radius: 50%; transition: border-color .15s ease; }
+/* The dot is the highlight's foreground, not currentColor: the row's text
+   fades between the drawer's ink and the foreground as it is chosen, and the
+   dot following it grew in grey on the light theme and shrank in grey on
+   leaving. Every row knows its foreground, chosen or not, so it holds. */
+.choice-radio::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--highlight-foreground); transform: scale(0); transition: transform .15s ease; }
+label:has(:checked) > .choice-radio { border-color: oklch(from var(--highlight-fill) calc(l + .22) c h); }
+label:has(:checked) > .choice-radio::after { transform: none; }
 
 /* Bordered, so the black of a preview does not sit bare against the drawer's
    grey. */
@@ -605,24 +629,25 @@ body[data-video-colours="on"] .preview-adaptive { --pa-chrome: var(--pa-video); 
 .pa-player::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px;
   background: linear-gradient(90deg, var(--pa-media) 0 40%, #ffffff40 40%); }
 .pa-panel { height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--pa-panel) 30%, #1a1a1d); }
-/* A palette's logo and view buttons, small enough that all twelve fit in two
-   rows; its name is the line above them, and the label's tooltip. */
-/* A palette is a pill the size of its logo and view buttons, with the same
-   fill as the segmented pills, the chosen one ringed in the accent. Each fits
-   its preview with even padding so the ring sits centred round it. Its name is
-   the line below them, and the label's tooltip. */
-.palette-swatches { display: grid; grid-template-columns: repeat(auto-fill, 112px); justify-content: space-between; gap: 8px; }
-.palette-swatches label { display: grid; place-items: center; padding: 8px 12px; border-radius: 999px; background: rgba(255,255,255,.08); cursor: pointer; transition: background 140ms ease; }
-.palette-swatches label:hover { background: rgba(255,255,255,.16); }
-.palette-swatches label:has(:checked) { background: color-mix(in srgb, var(--color-accent) 22%, transparent); box-shadow: inset 0 0 0 2px var(--color-accent); }
-.palette-swatches label:has(:focus-visible) { background: rgba(255,255,255,.16); }
-.palette-swatches input { position: absolute; opacity: 0; pointer-events: none; }
-.preview-palette { display: grid; grid-auto-flow: column; place-content: center; align-items: center; gap: 5px; }
-.preview-logo { width: 38px; height: 24px; border-radius: 999px; background: var(--preview-gradient); }
-.preview-button { --hue: var(--preview-first); width: 22px; height: 22px; border-radius: 50%;
-  color: var(--highlight-foreground);
-  background: var(--highlight-fill); }
-.preview-button-last { --hue: var(--preview-last); margin-left: -4px; }
+/* A palette is a row of the list above: its gradient, its name, its radio.
+   Three columns fit the drawer and two a phone. */
+.palette-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; }
+.palette-swatches label { grid-template-columns: 36px minmax(0, 1fr) 20px; }
+/* The bar's ring hangs 3px into the gap, so the name steps over by as much
+   to keep a clear 8px beside it. */
+.palette-swatches .choice-name { margin-left: 3px; overflow: hidden; text-overflow: ellipsis; }
+/* The bar is as tall as the radio and set in by the same 8px, so its round
+   end shares a centre with the row's and the two ends of a chosen row match.
+   On the chosen row the bar would melt into a fill drawn from the same
+   gradient, so it is ringed in the unchosen rows' fill, as if cut out of the
+   fill. The ring is a border rather than a box-shadow: a shadow's spread
+   snaps to pixels apart from the box, and at 125% it came out thicker on one
+   side; a border snaps with it. It is always there, clear when unchosen, and
+   hangs outside the 20px by a negative margin so nothing moves. */
+.palette-bar { box-sizing: content-box; height: 20px; margin: -3px; border: 3px solid transparent; border-radius: 999px; background: var(--palette-gradient) padding-box; }
+/* The ring is the unchosen rows' fill, made opaque over the block, so the
+   chosen bar sits in the same colour as its neighbours' rows. */
+label:has(:checked) > .palette-bar { border-color: color-mix(in srgb, #fff 8%, var(--raised-surface)); }
 @media (max-width: 420px) {
   .customisation-row { grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
 }
@@ -936,46 +961,83 @@ body[data-video-colours="on"] .preview-adaptive { --pa-chrome: var(--pa-video); 
 }
 /* Stats for nerds: over the picture's top-left corner, above the captions,
    and left up when the controls hide, since it is there to be read while
-   the video plays. Tabular figures keep the numbers from jittering as they
-   tick. */
+   the video plays. It wears the settings popup's glass and head, so it reads
+   as that row opened out, and its rows sit in the popup's sections. Tabular
+   figures keep the numbers from jittering as they tick. */
 .archive-player-stats {
   position: absolute;
   top: 12px;
   left: 12px;
   z-index: 4;
-  max-width: min(440px, calc(100% - 24px));
-  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100% - 24px);
+  /* Clear of the control bar (its 48px and 10px inset, and a gap), so the
+     last rows are not under it while the controls show. */
+  max-height: calc(100% - 82px);
   overflow: auto;
-  padding: 8px 32px 8px 10px;
-  border-radius: 8px;
-  background: #000000bf;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border-radius: 24px;
+  background: linear-gradient(#222b, #121212c2);
+  box-shadow: var(--player-glass-edge-shadow), 0 4px 18px #0005;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: #fff;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: var(--font-size-helper);
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
   user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
 }
 .archive-player-stats[hidden] { display: none; }
-.archive-player-stats dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1px 10px; margin: 0; }
-.archive-player-stats dl > div { display: contents; }
-.archive-player-stats dt { color: #ffffffa6; font-weight: 600; text-align: right; }
-.archive-player-stats dd { margin: 0; overflow-wrap: anywhere; }
-.archive-player-stats-close {
-  position: absolute;
-  top: 4px;
-  right: 4px;
+.archive-player-stats-head {
   display: grid;
-  width: 24px;
-  height: 24px;
+  grid-template-columns: 20px minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 0 0 0 6px;
+  --settings-tint: oklch(0.78 0.12 55);
+}
+.archive-player-stats-head .settings-menu-icon { color: var(--settings-tint); }
+.archive-player-stats-head .settings-menu-icon svg { width: 20px; height: 20px; fill: none; }
+.archive-player-stats-head h2 { margin: 0; font-size: var(--font-size-panel-title); font-weight: 600; user-select: none; }
+.archive-player-stats-body { display: grid; gap: 6px; }
+/* Each section a block a shade up from the glass, its heading in the
+   drawers' small capitals, so the long list breaks into what it is about. */
+.archive-player-stats section { padding: 8px 12px 10px; border-radius: 12px; background: #ffffff0d; }
+.archive-player-stats h3 {
+  margin: 0 0 6px;
+  color: #ffffff80;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  user-select: none;
+}
+/* One label column for every section, so the values line up down the panel. */
+.archive-player-stats dl { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 3px 12px; margin: 0; }
+.archive-player-stats dl > div { display: contents; }
+.archive-player-stats dt { color: #ffffffa0; }
+.archive-player-stats dd { margin: 0; overflow-wrap: anywhere; color: #fff; }
+/* The settings page's back button, as a close. */
+.archive-player-stats-close {
+  display: grid;
+  width: 26px;
+  height: 26px;
   padding: 0;
   place-items: center;
   border: 0;
-  border-radius: 6px;
-  background: none;
-  color: inherit;
+  border-radius: 50%;
+  background: rgba(255,255,255,.08);
+  box-shadow: none;
+  color: rgba(255,255,255,.72);
   cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
 }
-.archive-player-stats-close:hover { background: #ffffff1f; }
+.archive-player-stats-close:is(:hover, :focus-visible) { background: rgba(255,255,255,.16); color: #fff; }
 .archive-player-stats-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* Native cue positioning cannot account for the player's CSS-pixel control

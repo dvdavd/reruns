@@ -39,9 +39,9 @@ test('only the active sort shows its direction', () => {
   assert.equal(sortButtons({sort: 'name', playlist: true, playlistReversed: true})[0].text,
     'Playlist');
   assert.match(sortButtons({sort: null, playlist: true, playlistReversed: true})[0].ariaLabel,
-    /reversed; activate to reverse/);
+    /^Playlist, reversed$/);
   assert.match(sortButtons({sort: null, playlist: true})[0].ariaLabel,
-    /as recorded; activate to reverse/);
+    /^Playlist, as recorded$/);
 });
 
 test('every sort the heading offers is one the package can sort by', () => {

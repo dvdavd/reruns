@@ -162,14 +162,17 @@ test('the speed row\'s buttons stride between the coarse stops, stop at the ends
   faster.dispatchEvent(new Event('click'));
   assert.equal(video.playbackRate, 0.75);
   assert.equal(speedSummary.textContent, '0.75x');
+  assert.equal(speedSummary.classList.contains('is-changed'), true);
   speedSummary.dispatchEvent(new Event('click'));
   assert.equal(video.playbackRate, 1);
+  assert.equal(speedSummary.classList.contains('is-changed'), false);
   assert.equal(values.get('archive-playback-speed'), '1');
   for (const rate of [1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 8]) {
     faster.dispatchEvent(new Event('click'));
     assert.equal(video.playbackRate, rate);
   }
   assert.equal(faster.disabled, true);
+  assert.equal(speedSummary.textContent, '8.00x');
 });
 
 test('a speed dragged between the stops strides on to the next one either way', t => {
@@ -181,18 +184,18 @@ test('a speed dragged between the stops strides on to the next one either way', 
   const speedSummary = new Element();
   createPlaybackSpeed({element, mediaPlayer: {video, root: element},
     speedSummary, speedSteps: [slower, faster]});
-  assert.equal(speedSummary.textContent, '2.3x');
+  assert.equal(speedSummary.textContent, '2.30x');
   faster.dispatchEvent(new Event('click'));
   assert.equal(video.playbackRate, 2.5);
   speedSummary.dispatchEvent(pointer('pointerdown', {clientX: 100}));
   speedSummary.dispatchEvent(pointer('pointermove', {clientX: 76}));
-  assert.equal(video.playbackRate, 2.2);
+  assert.equal(video.playbackRate, 2.35);
   speedSummary.dispatchEvent(pointer('pointerup', {clientX: 76}));
   slower.dispatchEvent(new Event('click'));
   assert.equal(video.playbackRate, 2);
 });
 
-test('dragging the speed figure turns it like a dial in tenths, and the drag\'s click keeps the speed', t => {
+test('dragging the speed figure turns it like a dial in twentieths, and the drag\'s click keeps the speed', t => {
   environment(t);
   const element = new Element();
   const video = new Element();
@@ -202,16 +205,43 @@ test('dragging the speed figure turns it like a dial in tenths, and the drag\'s 
   speedSummary.dispatchEvent(pointer('pointermove', {clientX: 102}));
   assert.equal(video.playbackRate, undefined, 'a press that has hardly moved is still a click');
   speedSummary.dispatchEvent(pointer('pointermove', {clientX: 108}));
-  assert.equal(video.playbackRate, 1.1);
+  assert.equal(video.playbackRate, 1.05);
+  speedSummary.dispatchEvent(pointer('pointermove', {clientX: 100}));
+  assert.equal(video.playbackRate, 1);
+  assert.equal(speedSummary.classList.contains('is-changed'), true, 'stays lit through normal until let go');
+  speedSummary.dispatchEvent(pointer('pointerup', {clientX: 100}));
+  assert.equal(speedSummary.classList.contains('is-changed'), false);
+  speedSummary.dispatchEvent(new Event('click'));
+  speedSummary.dispatchEvent(pointer('pointerdown', {clientX: 100}));
+  speedSummary.dispatchEvent(pointer('pointermove', {clientX: 108}));
   speedSummary.dispatchEvent(pointer('pointermove', {clientX: 124}));
-  assert.equal(video.playbackRate, 1.3);
+  assert.equal(video.playbackRate, 1.15);
   speedSummary.dispatchEvent(pointer('pointermove', {clientX: 1000}));
   assert.equal(video.playbackRate, 8);
   speedSummary.dispatchEvent(pointer('pointermove', {clientX: 84}));
-  assert.equal(video.playbackRate, 0.8);
+  assert.equal(video.playbackRate, 0.9);
   speedSummary.dispatchEvent(pointer('pointerup', {clientX: 84}));
   speedSummary.dispatchEvent(new Event('click'));
-  assert.equal(video.playbackRate, 0.8);
+  assert.equal(video.playbackRate, 0.9);
   speedSummary.dispatchEvent(new Event('click'));
   assert.equal(video.playbackRate, 1);
+});
+
+test('past 4x the dial turns in halves, each taking twice the travel', t => {
+  environment(t, {'archive-playback-speed': '4'});
+  const element = new Element();
+  const video = new Element();
+  const speedSummary = new Element();
+  createPlaybackSpeed({element, mediaPlayer: {video, root: element}, speedSummary, speedSteps: []});
+  assert.equal(speedSummary.textContent, '4.00x');
+  speedSummary.dispatchEvent(pointer('pointerdown', {clientX: 100}));
+  speedSummary.dispatchEvent(pointer('pointermove', {clientX: 106}));
+  assert.equal(video.playbackRate, undefined, 'less than half a wide step stays at 4x');
+  speedSummary.dispatchEvent(pointer('pointermove', {clientX: 116}));
+  assert.equal(video.playbackRate, 4.5);
+  assert.equal(speedSummary.textContent, '4.50x');
+  speedSummary.dispatchEvent(pointer('pointermove', {clientX: 132}));
+  assert.equal(video.playbackRate, 5);
+  speedSummary.dispatchEvent(pointer('pointermove', {clientX: 92}));
+  assert.equal(video.playbackRate, 3.95);
 });

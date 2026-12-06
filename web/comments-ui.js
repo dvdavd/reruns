@@ -1,6 +1,6 @@
 import {jobFinished, request} from './api.js';
 import {commentsOf, sortComments} from './item-adapter.js';
-import {formatDate} from './watch-details.js';
+import {approximateAge} from './browse-ui.js';
 import {plural, t} from './i18n.js';
 import {preferences} from './preferences.js';
 
@@ -75,7 +75,10 @@ function drawComment(comment, context, {reply = false} = {}) {
   author.textContent = comment.author;
   author.classList.toggle('is-uploader', comment.byUploader);
   head.append(author);
-  const date = comment.postedAt ? formatDate(comment.postedAt) : '';
+  // yt-dlp's timestamp is YouTube's "20 minutes ago" taken back from the
+  // download time, so it is only as precise as that unit. Quoting it as
+  // relative again keeps that precision, where a date lumps a day together.
+  const date = comment.postedAt ? approximateAge(comment.postedAt) : '';
   for (const [shown, label] of [
     [comment.pinned, t('watch.comments.pinned')],
     [date, date],

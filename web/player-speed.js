@@ -4,14 +4,25 @@ import {SPEED_GLYPH_MARKUP} from './player-speed-glyph.js';
 
 const PLAYBACK_SPEED_KEY = 'archive-playback-speed';
 // The menu's buttons take big strides, widening past 2×. Dragging the figure
-// is the fine control: tenths from 0.3× to 4× (the stretch the hold on the
-// picture also covers), then the buttons' wide stops above it, where tenths
-// would only be more travel. A quarter the buttons stopped on is not on the
-// dial; a drag from one moves to the nearest tenth the way it goes.
+// is the fine control: twentieths from 0.25× to 4× (the stretch the hold on
+// the picture also covers), then halves on to 8×, each of those taking twice
+// the travel, since tenths of a second-per-second matter less up there and
+// the figures went past too quickly. Every stop the buttons make is on the
+// dial, so a drag always counts from where it starts.
 const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 8];
-const DIAL_SPEEDS = [0.25, ...Array.from({length: 38}, (_, i) => (i + 3) / 10), 5, 6, 8];
+const DIAL_SPEEDS = [
+  ...Array.from({length: 76}, (_, i) => (i + 5) / 20),
+  ...Array.from({length: 8}, (_, i) => 4.5 + i / 2),
+];
+const DIAL_PX_PER_STEP = 8;
+const DIAL_PX_PER_WIDE_STEP = 16;
+// Where each stop sits along the drag, in pixels from the first.
+const DIAL_POSITIONS = DIAL_SPEEDS.reduce((positions, rate, index) => {
+  positions.push(index && positions[index - 1] + (rate > 4 ? DIAL_PX_PER_WIDE_STEP : DIAL_PX_PER_STEP));
+  return positions;
+}, []);
 
-const isSpeed = rate => PLAYBACK_SPEEDS.includes(rate) || DIAL_SPEEDS.includes(rate);
+const isSpeed = rate => DIAL_SPEEDS.includes(rate);
 
 // A dragged speed can fall between the buttons' stops, so a button goes to
 // the next stop beyond it in its direction rather than counting from an index.
@@ -19,12 +30,17 @@ const strideFrom = (rate, offset) => offset > 0
   ? PLAYBACK_SPEEDS.find(stop => stop > rate)
   : PLAYBACK_SPEEDS.findLast(stop => stop < rate);
 
-function dialFrom(rate, offset) {
-  if (!offset) return rate;
-  const index = offset > 0
-    ? DIAL_SPEEDS.findLastIndex(stop => stop <= rate)
-    : DIAL_SPEEDS.findIndex(stop => stop >= rate);
-  return DIAL_SPEEDS[Math.max(0, Math.min(DIAL_SPEEDS.length - 1, index + offset))];
+const dialFrom = (rate, offset) => DIAL_SPEEDS[
+  Math.max(0, Math.min(DIAL_SPEEDS.length - 1, DIAL_SPEEDS.indexOf(rate) + offset))];
+
+// The stop nearest to where a drag of this many pixels from a speed has got to.
+function dialAfter(rate, travel) {
+  const target = DIAL_POSITIONS[DIAL_SPEEDS.indexOf(rate)] + travel;
+  let nearest = 0;
+  DIAL_POSITIONS.forEach((position, index) => {
+    if (Math.abs(position - target) < Math.abs(DIAL_POSITIONS[nearest] - target)) nearest = index;
+  });
+  return DIAL_SPEEDS[nearest];
 }
 
 export function createPlaybackSpeed({
@@ -35,10 +51,15 @@ export function createPlaybackSpeed({
     const savedSpeed = Number(preferences.getItem(PLAYBACK_SPEED_KEY));
     if (isSpeed(savedSpeed)) playbackSpeed = savedSpeed;
   } catch { /* A blocked store simply starts at normal speed. */ }
-  const speedLabel = rate => rate === 1 ? t('player.normal') : `${rate}x`;
+  // Always two places, so the figure keeps its width while it is dragged
+  // rather than jumping between 1.1x and 1.15x.
+  const speedLabel = rate => rate === 1 ? t('player.normal') : `${rate.toFixed(2)}x`;
 
   function drawSpeed() {
     speedSummary.textContent = speedLabel(playbackSpeed);
+    // Lit while a drag is under way even as it passes normal, so the figure
+    // does not blink out on the way through; letting go settles it.
+    speedSummary.classList.toggle('is-changed', playbackSpeed !== 1 || dialMoved);
     for (const button of speedSteps) {
       button.disabled = strideFrom(playbackSpeed, Number(button.dataset.speedStep)) === undefined;
     }
@@ -55,7 +76,7 @@ export function createPlaybackSpeed({
 
   /**
    * The menu's speed row's buttons stride between the coarse stops. Its
-   * figure is a dial as well: dragged sideways it moves a tenth for each
+   * figure is a dial as well: dragged sideways it moves a twentieth for each
    * stretch of travel, and a click that never became a drag goes back to
    * normal.
    */
@@ -63,7 +84,6 @@ export function createPlaybackSpeed({
     button.addEventListener('click', () => chooseSpeed(strideFrom(playbackSpeed, Number(button.dataset.speedStep))));
   }
   const turnDial = offset => chooseSpeed(dialFrom(playbackSpeed, offset));
-  const DIAL_PX_PER_STEP = 8;
   const DIAL_SLOP = 4;
   let dial = null;
   let dialMoved = false;
@@ -78,11 +98,16 @@ export function createPlaybackSpeed({
     const travel = event.clientX - dial.x;
     if (!dialMoved && Math.abs(travel) < DIAL_SLOP) return;
     dialMoved = true;
-    const rate = dialFrom(dial.rate, Math.round(travel / DIAL_PX_PER_STEP));
+    const rate = dialAfter(dial.rate, travel);
     if (rate !== playbackSpeed) chooseSpeed(rate);
   });
   for (const type of ['pointerup', 'pointercancel']) {
-    speedSummary.addEventListener(type, () => { dial = null; });
+    speedSummary.addEventListener(type, () => {
+      dial = null;
+      // A cancelled drag makes no click to clear the flag, so clear it here.
+      if (type === 'pointercancel') dialMoved = false;
+      speedSummary.classList.toggle('is-changed', playbackSpeed !== 1);
+    });
   }
   // The click that ends a drag is the drag's, not a request for normal speed.
   speedSummary.addEventListener('click', () => {
@@ -194,7 +219,7 @@ export function createPlaybackSpeed({
     // finger, so a hold begun there would never see its release.
     if (event.pointerType !== 'mouse' && mediaPlayer.root.classList.contains('is-controls-hidden')) return;
     if (event.button !== 0 || !event.isPrimary || mediaPlayer.video.paused
-        || event.target.closest('.media-player-controls, .playlist-popup, .archive-part-nav, button')) return;
+        || event.target.closest('.media-player-controls, .playlist-popup, .archive-part-nav, .archive-watch-chat, button')) return;
     const started = {x: event.clientX, y: event.clientY, pointerId: event.pointerId};
     hold = {...started, lastY: event.clientY, active: false, timer: setTimeout(() => {
       if (!hold || mediaPlayer.video.paused) return;

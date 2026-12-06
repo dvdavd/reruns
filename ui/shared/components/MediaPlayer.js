@@ -240,14 +240,19 @@ export class MediaPlayer {
       this.surfaceClickGesture = true;
       this.surfaceClickCount = (this.surfaceClickCount || 0) + 1;
       // Use our own sequence because browsers may carry their native click
-      // count across two double-clicks made close together.
-      if (this.surfaceClickCount === 1) {
-        this.surfaceClickTimer = setTimeout(() => {
-          this.surfaceClickCount = 0;
-          this.surfaceClickGesture = false;
-          this.toggle();
-        }, 300);
-      }
+      // count across two double-clicks made close together. Every click
+      // restarts the wait, and the wait always ends the sequence: two clicks
+      // the browser does not pair into a dblclick (a press dragged off the
+      // picture and let go on the bar clicks on the player itself) once left
+      // the count at two with no wait running, and no click after paused
+      // until a double-click reset it. A pair with no dblclick toggles
+      // nothing, as two toggles would.
+      const lone = this.surfaceClickCount === 1;
+      this.surfaceClickTimer = setTimeout(() => {
+        this.surfaceClickCount = 0;
+        this.surfaceClickGesture = false;
+        if (lone) this.toggle();
+      }, 300);
     });
     this.bindTouchActivation();
     this.root.addEventListener('dblclick', event => {
@@ -633,9 +638,9 @@ export class MediaPlayer {
     this.previewTime.textContent = formatPlayerTime(ratio * Number(this.video.duration || this.source?.durationSeconds || 0));
     if (this.seekPreview) this.previewImage.style.backgroundPosition = tileBackgroundPosition(this.seekPreview, ratio);
     this.preview.hidden = false;
-    const placement = previewPlacement({rootRect, seekRect, ratio, thumb, previewHeight: this.preview.offsetHeight});
+    const placement = previewPlacement({rootRect, seekRect, ratio, thumb});
     this.preview.style.left = `${placement.left}px`;
-    this.preview.style.top = `${placement.top}px`;
+    this.preview.style.bottom = `${placement.bottom}px`;
   }
   /** Whether the picture is waiting for media: sought or playing, but with
    *  nothing yet to show for it. */

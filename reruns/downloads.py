@@ -1,6 +1,7 @@
 """Runs yt-dlp downloads in the background and tracks grouped progress."""
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import math
@@ -10,6 +11,7 @@ import shlex
 import shutil
 import signal
 import sqlite3
+import struct
 import subprocess
 import tempfile
 import threading
@@ -20,6 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .audiorate import mislabelled_rate, relabel_rate
 from .oserrors import reason
 
 log = logging.getLogger(__name__)
@@ -187,6 +190,41 @@ def cookie_arguments(source: Path | None):
             yield []
             return
         yield ["--cookies", str(copy)]
+
+
+# Patreon's API sits behind a Cloudflare challenge that yt-dlp's own connection
+# fails once signed in: with a session_id cookie its extractor switches to the
+# Android app's user agent and stops impersonating a browser, and Cloudflare
+# answers that TLS handshake with a 403 page ("Unable to download JSON
+# metadata"). The same request with a browser's handshake gets the post.
+IMPERSONATED_HOSTS = ("patreon.com",)
+
+
+@functools.cache
+def can_impersonate(binary: str) -> bool:
+    """Whether this yt-dlp can make a browser's handshake, which needs
+    curl_cffi beside it. Asking for a target it cannot make fails the whole
+    run, so a yt-dlp without one is left to its own connection."""
+    try:
+        listing = subprocess.run([binary, "--list-impersonate-targets"], capture_output=True,
+                                 text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any(line.lower().startswith("chrome") and "unavailable" not in line
+               for line in listing.stdout.splitlines())
+
+
+def on_host(url: str, sites: tuple[str, ...]) -> bool:
+    """Whether a URL is on one of these sites or a subdomain of one."""
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == site or host.endswith("." + site) for site in sites)
+
+
+def site_arguments(binary: str, url: str) -> list[str]:
+    """Connection arguments a site needs from every yt-dlp run against it."""
+    if on_host(url, IMPERSONATED_HOSTS) and can_impersonate(binary):
+        return ["--impersonate", "chrome"]
+    return []
 
 
 def validate_subdirectory(value: str) -> str:
@@ -561,23 +599,39 @@ def recording_finalise_command(partial: Path, target: Path) -> list[str]:
     """FFmpeg's command for turning a live capture's transport stream into the
     file it was meant to become.
 
-    The video is copied but the audio is encoded again. Twitch splices its
-    48 kHz pre-roll ad onto a stream that may be 44.1 kHz. The transport stream
-    keeps that change, because every AAC frame carries its own header, but MP4
-    and Matroska hold one header per track and a copy takes it from the first
-    frame. A whole broadcast was then labelled 48 kHz, so each frame played
-    short with a gap after it. The decoder reads every frame's own rate and
-    FFmpeg resamples across the change, so the track comes out at one rate.
+    MP4 takes the AAC as it is. Twitch splices its 48 kHz pre-roll ad onto a
+    stream that may be 44.1 kHz, and the copy labels the whole track with the
+    ad's rate; correct_audio_rate puts that right afterwards, without encoding.
+    Other containers cannot hold AAC, or have no fix in place, so their audio
+    is encoded, and the decoder reads every frame's own rate and resamples
+    across the change.
 
     The splice can also leave the new segment's first frames with a
     presentation time hours ahead of their decode time. Firefox took that as
     the duration and seeked into nothing past the real end. B-frames never
     reorder by more than a fraction of a second, so the clamp only catches
     those frames."""
+    suffix = target.suffix.lower()
+    audio = (["-c:a", "copy"] if suffix in RELABELLED_CONTAINERS else
+             ["-c:a", RECORDING_AUDIO_CODECS.get(suffix, "aac"), "-b:a", RECORDING_AUDIO_BITRATE])
     return ["ffmpeg", "-nostdin", "-y", "-i", str(partial), "-c:v", "copy",
-            "-bsf:v", SPLICE_TIMESTAMP_CLAMP,
-            "-c:a", RECORDING_AUDIO_CODECS.get(target.suffix.lower(), "aac"),
-            "-b:a", RECORDING_AUDIO_BITRATE, "-movflags", "+faststart", str(target)]
+            "-bsf:v", SPLICE_TIMESTAMP_CLAMP, *audio, "-movflags", "+faststart", str(target)]
+
+
+def correct_audio_rate(path: Path) -> str:
+    """Relabel a spliced recording's audio with its frames' real rate; see
+    reruns/audiorate.py. Returns what was done, or nothing."""
+    if path.suffix.lower() not in RELABELLED_CONTAINERS:
+        return ""
+    if (rates := mislabelled_rate(path)) is None:
+        return ""
+    labelled, actual = rates
+    try:
+        if not relabel_rate(path, actual):
+            return ""
+    except (OSError, struct.error, IndexError) as error:
+        return f"Could not correct the audio rate of {path.name}: {reason(error)}"
+    return f"Corrected the audio of {path.name} from {labelled} Hz to {actual} Hz"
 
 
 RECORDING_AUDIO_BITRATE = "192k"
@@ -587,12 +641,15 @@ SPLICE_TIMESTAMP_CLAMP = r"setts=pts=if(gt(PTS-DTS\,10/TB)\,DTS\,PTS)"
 # recording_finalise_command: its FixupM3u8 copies the transport stream into
 # MP4, and the copy brings back both splice faults that command repairs. A
 # recording of Ashens came out 48 kHz throughout with 44.1 kHz audio after the
-# ad. yt-dlp puts these after its own "-c copy", so the audio is encoded and
-# the video still copied. Liveness is only known once yt-dlp is running, so
-# every HLS download into MP4 has its audio encoded again, which costs little
-# beside the download itself.
-SPLICE_FIXUP_ARGUMENTS = (f"FixupM3u8:-c:a aac -b:a {RECORDING_AUDIO_BITRATE} "
-                          f"-bsf:v '{SPLICE_TIMESTAMP_CLAMP}'")
+# ad. yt-dlp puts these after its own "-c copy", so the video is copied with
+# its timestamps clamped, and the audio rate is corrected once the file is
+# saved. Liveness is only known once yt-dlp is running, so both are given to
+# every download from a site that splices, not just its live ones. Only
+# Twitch has been seen splicing so far; others are added when they are.
+SPLICE_FIXUP_ARGUMENTS = f"FixupM3u8:-bsf:v '{SPLICE_TIMESTAMP_CLAMP}'"
+SPLICING_HOSTS = ("twitch.tv",)
+# Where correct_audio_rate can relabel the audio rather than it being encoded.
+RELABELLED_CONTAINERS = {".mp4", ".m4a", ".mov"}
 
 
 def final_extension(options: dict[str, str], ext: str, acodec: str) -> str:
@@ -1108,6 +1165,8 @@ class Downloader:
         except (OSError, subprocess.SubprocessError, RuntimeError) as error:
             temporary.unlink(missing_ok=True)
             return f"Could not save live recording: {reason(error)}"
+        if on_host(item.webpage_url, SPLICING_HOSTS) and (corrected := correct_audio_rate(target)):
+            log.info("%s", corrected)
         if target.name not in item.files:
             item.files.append(target.name)
         return ""
@@ -1276,8 +1335,9 @@ class Downloader:
             "--write-info-json", "--write-thumbnail", "--no-overwrites", "--continue",
             "--paths", str(root or self.root), "--output", template,
             "--yes-playlist" if options["playlist"] == "all" else "--no-playlist",
-            "--postprocessor-args", SPLICE_FIXUP_ARGUMENTS,
         ]
+        if on_host(url, SPLICING_HOSTS):
+            command += ["--postprocessor-args", SPLICE_FIXUP_ARGUMENTS]
         if fields := folder_fields(template):
             # "_" rather than "..", so no field can climb out of --paths; see
             # folder_fields. _stream checks where each file landed as well.
@@ -1364,7 +1424,8 @@ class Downloader:
         with self._slots, cookie_arguments(self.cookies) as cookies:
             if self._closing:
                 return
-            job.cookies = cookies
+            # Every run for the job takes these, the listing and format check too.
+            job.cookies = [*cookies, *site_arguments(self.binary, job.url)]
             if job.state in STOPPED_STATES:
                 job.finished_at = time.time()
                 if job.on_finish is not None and job.state == "cancelled":
@@ -1837,6 +1898,9 @@ class Downloader:
         current: VideoItem | None = None
         moved: set[str] = set()
         finished: set[str] = set()
+        # Videos whose download has begun. The metadata rewrite reports as a
+        # postprocessor before then, which is not finishing anything.
+        started: set[str] = set()
         escaped = ""
         assert process.stdout is not None
         for raw_line in process.stdout:
@@ -1849,6 +1913,7 @@ class Downloader:
                 item, fields = self._event_item(job, line[len(VIDEO_SENTINEL):], 7, current)
                 if item is not None:
                     current = item
+                    started.add(item.key)
                     current.live = bool(fields and _clean(fields[0]).lower() == "true")
                     thumbnail, channel, duration, channel_id, webpage_url, filename = map(
                         _clean, fields[1:7])
@@ -1869,10 +1934,9 @@ class Downloader:
                     if current.state != "running":
                         job.log(f"{'Recording' if current.live else 'Downloading'} “{current.title}”"
                                 + (" live" if current.live else ""))
-                    # The metadata rewrite runs as a postprocessor before the
-                    # download and leaves the job "postprocessing". A live
-                    # capture through FFmpeg sends no progress to undo that,
-                    # and the page offers Stop & save only to a running job.
+                    # A live capture through FFmpeg sends no progress to mark
+                    # it running, and the page offers Stop & save only to a
+                    # running job.
                     current.state, job.state = "running", "running"
             elif line.startswith(FORMAT_SENTINEL):
                 item, fields = self._event_item(job, line[len(FORMAT_SENTINEL):], 7, current)
@@ -1887,8 +1951,10 @@ class Downloader:
                 # Some postprocessors still report after after_video; a video
                 # already done must not read as unfinished if a later one fails.
                 # A recording being saved or discarded keeps saying so while
-                # yt-dlp finishes its file.
-                if item is not None and item.state not in {"done", "cancelled"} | ENDING_STATES:
+                # yt-dlp finishes its file. One that has not started yet is
+                # only having its metadata rewritten.
+                if (item is not None and item.key in started
+                        and item.state not in {"done", "cancelled"} | ENDING_STATES):
                     current = item
                     current.state = "postprocessing"
                     if job.state not in ENDING_STATES:
@@ -1913,6 +1979,9 @@ class Downloader:
                         current.files.append(name)
                     if rest and rest[0]:
                         job.log(f"Saved {Path(rest[0]).name}", detail=rest[0])
+                        if on_host(job.url, SPLICING_HOSTS) and (
+                                corrected := correct_audio_rate(Path(rest[0]))):
+                            job.log(corrected, detail=rest[0])
             elif line.startswith(DONE_SENTINEL):
                 item, _ = self._event_item(job, line[len(DONE_SENTINEL):], current=current)
                 if item is not None:
@@ -1923,6 +1992,10 @@ class Downloader:
                         # finished the file; discarding means it goes anyway.
                         self._remove_recording(current)
                         job.log(f"Discarded the recording of “{current.title}”")
+                    elif current.state == "postprocessing" and current.error:
+                        # A step after the download failed and yt-dlp carried
+                        # on without it, so the file is not what was asked for.
+                        current.state = "failed"
                     else:
                         current.state = "done"
                     for transfer in current.transfers.values():
@@ -1938,6 +2011,10 @@ class Downloader:
             elif line.startswith("ERROR: "):
                 job.log(line[len("ERROR: "):], logging.ERROR)
                 job.error_logged = True
+                # Under --ignore-errors a failed postprocessor names no video
+                # and yt-dlp goes on to finish it; after_video decides.
+                if current and current.state == "postprocessing" and not current.error:
+                    current.error = line[len("ERROR: "):]
             elif line.startswith("WARNING: "):
                 if line not in job.warned:
                     job.warned.add(line)

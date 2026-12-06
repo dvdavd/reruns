@@ -53,7 +53,7 @@
        so it sits outside both, in its own sticky shell that carries the glass. -->
   <div class="topbar-shell">
   <header class="topbar">
-    <a id="archive-brand" class="topbar-brand" href="/" aria-label="Reruns: return home" data-i18n-attrs="aria-label:nav.brand">
+    <a id="archive-brand" class="topbar-brand" href="/" aria-label="Reruns home" data-i18n-attrs="aria-label:nav.brand">
       <svg class="topbar-logo" viewBox="0 0 40 24" width="60" height="36" aria-hidden="true">
         <defs>
           <linearGradient id="reruns-rainbow" x1="0" y1="0" x2="1" y2="0">
@@ -490,7 +490,7 @@
           <button class="creator-card-favourite channel-profile-favourite" type="button"
                   data-channel-profile-favourite aria-pressed="false"></button>
           <button class="channel-profile-subscribe" type="button" data-channel-profile-browse hidden
-                  title="See what this channel has posted recently, and download from it"
+                  title="Browse its recent uploads and download them"
                   data-i18n="channel.browse" data-i18n-attrs="title:channel.browseTitle">Browse</button>
           <button class="channel-profile-subscribe" type="button" data-channel-profile-subscribe hidden
                   title="Check this channel for new videos on a schedule"
@@ -536,7 +536,7 @@
           <button class="creator-card-favourite channel-profile-favourite" type="button"
                   data-playlist-profile-favourite aria-pressed="false"></button>
           <button id="playlist-browse" class="playlist-profile-subscribe" type="button" hidden
-                  title="See what this playlist lists, and download from it"
+                  title="Browse its videos and download them"
                   data-i18n="channel.browse" data-i18n-attrs="title:playlist.browseTitle">Browse</button>
           <button id="playlist-subscribe" class="playlist-profile-subscribe" type="button" hidden
                   title="Check this playlist for new videos on a schedule"
@@ -907,10 +907,9 @@
       <div class="customisation-setting" role="group" aria-labelledby="palette-label">
         <div class="customisation-heading">
           <span class="customisation-title" id="palette-label" data-i18n="appearance.colours">Colours</span>
-          <p class="customisation-option-note" data-i18n="appearance.colours.note">The logo's gradient, and the accent buttons and highlights take from it.</p>
+          <p class="customisation-option-note" data-i18n="appearance.colours.note">The logo's gradient, which buttons and highlights also use.</p>
         </div>
         <div class="palette-swatches" data-palette-choices></div>
-        <p class="customisation-option-note customisation-chosen" data-selected-name="palette"></p>
       </div>
       <div class="customisation-setting" role="radiogroup" aria-labelledby="language-label">
         <div class="customisation-heading">
@@ -918,8 +917,8 @@
           <p class="customisation-option-note" data-i18n="appearance.language.note">The spelling and date formats the interface uses.</p>
         </div>
         <div class="customisation-list">
-          <label><input type="radio" name="language" value="en-GB"><span data-i18n="language.en-GB">English (UK)</span></label>
-          <label><input type="radio" name="language" value="en-US"><span data-i18n="language.en-US">English (US)</span></label>
+          <label><input type="radio" name="language" value="en-GB"><span data-i18n="language.en-GB">English (UK)</span><span class="choice-radio" aria-hidden="true"></span></label>
+          <label><input type="radio" name="language" value="en-US"><span data-i18n="language.en-US">English (US)</span><span class="choice-radio" aria-hidden="true"></span></label>
         </div>
       </div>
       </div>
@@ -951,7 +950,7 @@
             <button type="button" data-choice-for="player-lighting" data-value="on" aria-pressed="false"><span data-i18n="appearance.on">On</span></button>
             <button type="button" data-choice-for="player-lighting" data-value="off" aria-pressed="false"><span data-i18n="appearance.off">Off</span></button>
           </div>
-          <p class="customisation-option-note" data-note-for="player-lighting" data-note-value="on" data-i18n="appearance.on.note" hidden>Follows the playing video closely.</p>
+          <p class="customisation-option-note" data-note-for="player-lighting" data-note-value="on" data-i18n="appearance.on.note" hidden>Takes its colours from the picture as it plays.</p>
           <p class="customisation-option-note" data-note-for="player-lighting" data-note-value="off" data-i18n="appearance.off.note" hidden>No glow around the player.</p>
           <p class="customisation-option-note" data-i18n="appearance.lighting.device">Chosen for this device only.</p>
           <p class="customisation-option-note customisation-reduced" data-i18n="appearance.lighting.reduced">Turned off when reduced motion is on.</p>
@@ -1006,7 +1005,7 @@
         </button>
         <p class="customisation-held-back" data-glow-held-back hidden>
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/media-ui/shared/icons.svg#alert-triangle"/></svg>
-          <span data-i18n="appearance.backoff.heldBack">The player lighting was turned off on this device because the page was running slowly. Turn it back on in the player's settings to try again, or turn this off to keep it on.</span>
+          <span data-i18n="appearance.backoff.heldBack">Player lighting was turned off on this device because the page was running slowly. Turn it on again in the player's settings, or switch this off to stop it happening.</span>
         </p>
       </div>
       <div class="customisation-setting" data-customisation-setting="preview-autoplay">
@@ -1018,7 +1017,7 @@
       </div>
       </div>
     </section>
-    <p class="customisation-note customisation-footer" data-i18n="appearance.footer">Saved to your account, and followed from any browser you sign in on.</p>
+    <p class="customisation-note customisation-footer" data-i18n="appearance.footer">Saved to your account, and used on any browser you sign in on.</p>
   </dialog>
 
   <dialog id="about-drawer" class="download-drawer" aria-labelledby="about-title">

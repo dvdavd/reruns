@@ -11,7 +11,13 @@ import {preferences} from './preferences.js';
    offered docked, has the picture fill that room instead, so its middle shows
    and its edges go. Undocked, the chat lies over the picture at half height,
    or the full height with Full height on, and can be dragged by its head to
-   either side (and, at half height, to the top, middle or foot of it). */
+   either side (and, at half height, to the top, middle or foot of it).
+
+   In a window, docking is the chat's own Beside the player, and the chat
+   section takes the Dock button over (`onDock`): drawn inside the player,
+   the column was the fullscreen one, a second set of curves and the
+   player's black inside the page's card. Beside, the same button floats it
+   back over the picture. */
 
 export const DOCK_KEY = 'archive-chat-overlay-docked';
 export const TALL_KEY = 'archive-chat-overlay-tall';
@@ -29,12 +35,19 @@ export function chosenSpot(value) {
 /** Where a dragged chat lands, judged by where the chat itself is when let go
  *  (its centre), not the pointer: the head is at its top, so going by the
  *  pointer took a drop well below where the chat was seen to be. The nearer
- *  side, and at half height the third of the player its centre is in. */
-export function spotAt(centreX, centreY, box, tall) {
+ *  side, and at half height the nearest of the three places it can stand.
+ *  Those are spread over the room the bar leaves, not the whole player
+ *  (`inset` is the room kept clear above and below): judged by thirds of the
+ *  player, a chat standing at the foot had its centre in the middle third of
+ *  any player much under 600px tall, and a drop there snapped to the middle. */
+export function spotAt(centreX, centreY, box, tall, inset = {top: 12, bottom: 70}) {
   const side = centreX < box.left + box.width / 2 ? 'left' : 'right';
   if (tall) return {side, row: 'bottom'};
-  const third = Math.min(2, Math.max(0, Math.floor((centreY - box.top) / (box.height / 3))));
-  return {side, row: ROWS[third]};
+  // Half height, the three centres are a quarter, a half and three quarters
+  // down the room, so the lines between them are at three and five eighths.
+  const room = box.height - inset.top - inset.bottom;
+  const down = (centreY - box.top - inset.top) / room;
+  return {side, row: down < 3 / 8 ? 'top' : down < 5 / 8 ? 'middle' : 'bottom'};
 }
 
 /** The picture's `object-position` while the chat lies over it. A picture
@@ -49,7 +62,9 @@ export function videoAlignment({docked, tall}, {side, row}) {
   return `${x} ${y}`;
 }
 
-export function createChatOverlay(node, player) {
+/** `onDock(docking)` is asked first when Dock or Float is pressed, and
+ *  answers true when it has moved the chat itself. */
+export function createChatOverlay(node, player, {onDock = () => false} = {}) {
   const head = node.querySelector('.archive-watch-comments-head');
   const controls = node.querySelector('[data-chat-overlay-controls]');
   const read = key => { try { return preferences.getItem(key) === '1'; } catch { return false; } };
@@ -57,6 +72,8 @@ export function createChatOverlay(node, player) {
   let spot = chosenSpot(null);
   try { spot = chosenSpot(preferences.getItem(SPOT_KEY)); } catch {}
   let active = false;
+  // Beside the player, where only Float is this module's.
+  let beside = false;
   let open = false;
 
   const TOGGLES = [
@@ -66,8 +83,8 @@ export function createChatOverlay(node, player) {
     // floating, in its picture and its words, so it is never lit; the other
     // two are switches.
     {name: 'docked', key: DOCK_KEY, shown: () => true, action: true,
-      icon: () => state.docked ? 'chat-float' : 'chat-dock',
-      label: () => state.docked ? 'watch.chat.undock' : 'watch.chat.dock'},
+      icon: () => beside || state.docked ? 'chat-float' : 'chat-dock',
+      label: () => beside || state.docked ? 'watch.chat.undock' : 'watch.chat.dock'},
   ];
   const buttons = TOGGLES.map(toggle => {
     const button = document.createElement('button');
@@ -76,6 +93,7 @@ export function createChatOverlay(node, player) {
     button.dataset.chatOverlay = toggle.name;
     button.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use/></svg>';
     button.addEventListener('click', () => {
+      if (toggle.name === 'docked' && onDock(!beside && !state.docked)) return;
       state[toggle.name] = !state[toggle.name];
       try { preferences.setItem(toggle.key, state[toggle.name] ? '1' : '0'); } catch {}
       apply();
@@ -122,9 +140,11 @@ export function createChatOverlay(node, player) {
 
   function lay() {
     const shown = active && !node.hidden;
-    controls.hidden = !shown;
+    controls.hidden = !shown && !(beside && !node.hidden);
     for (const {toggle, button} of buttons) {
-      button.hidden = !toggle.shown();
+      button.hidden = beside ? toggle.name !== 'docked' : !toggle.shown();
+      // Beside, it wears the page's disc, like the move button next to it.
+      button.className = beside ? 'archive-comments-refresh' : 'archive-chat-overlay-toggle';
       button.querySelector('use').setAttribute('href', iconHref(toggle.icon()));
       button.title = button.ariaLabel = t(toggle.label());
       if (!toggle.action) button.setAttribute('aria-pressed', String(state[toggle.name]));
@@ -146,9 +166,15 @@ export function createChatOverlay(node, player) {
   }
 
   // Dragging the head carries the whole chat; letting go snaps it to the
-  // nearest place it can stand, sliding there from where it was dropped.
+  // nearest place it can stand, sliding there from where it was dropped. So
+  // does its rim: the panel lets presses through to the picture, but its
+  // padding is where a hand reaches to grab it, and a press there paused the
+  // video and moved nothing. The stylesheet gives the padding a ring that
+  // takes the pointer, and a press on it is one on the panel itself.
   let drag = null;
-  head.addEventListener('pointerdown', event => {
+  node.addEventListener('pointerdown', event => {
+    const onHead = head.contains(event.target);
+    if (!onHead && event.target !== node) return;
     // Not passed on: the player would take a held press for double speed.
     if (active) event.stopPropagation();
     if (!active || state.docked || event.button !== 0 || event.target.closest('button')) return;
@@ -179,7 +205,8 @@ export function createChatOverlay(node, player) {
     node.style.translate = '';
     if (event.type === 'pointerup') {
       spot = spotAt(before.left + before.width / 2, before.top + before.height / 2,
-        player.getBoundingClientRect(), state.tall);
+        player.getBoundingClientRect(), state.tall,
+        {top: 12, bottom: parseFloat(getComputedStyle(player).getPropertyValue('--chat-overlay-bottom')) || 70});
       try { preferences.setItem(SPOT_KEY, `${spot.side}-${spot.row}`); } catch {}
       apply();
     }
@@ -195,9 +222,18 @@ export function createChatOverlay(node, player) {
   head.addEventListener('pointercancel', drop);
 
   return {
-    /** Whether the chat is over the picture, and whether its list is open. */
-    set(nextActive, nextOpen) {
+    /** Whether the chat docks, which fullscreen keeps to itself. */
+    get docked() { return state.docked; },
+    /** Lets the chat float over the picture rather than docked in it. */
+    undock() {
+      state.docked = false;
+      try { preferences.setItem(DOCK_KEY, '0'); } catch {}
+    },
+    /** Whether the chat is over the picture, and whether its list is open;
+     *  `beside` offers Float on a chat beside the player instead. */
+    set(nextActive, nextOpen, {beside: nextBeside = false} = {}) {
       active = nextActive;
+      beside = !nextActive && nextBeside;
       open = nextOpen;
       apply();
     },

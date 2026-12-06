@@ -106,7 +106,6 @@
       </svg>
       <h1 id="wizard-name" class="wizard-name">Reruns</h1>
       <p class="wizard-version" data-version hidden></p>
-      <p class="wizard-welcome" data-i18n="setup.welcome">Welcome to Reruns. Let's get you set up.</p>
       <ol class="wizard-progress" aria-label="Setup steps" data-i18n-attrs="aria-label:setup.steps">
         <li data-marker="auth" data-i18n="setup.step.authentication">Authentication</li>
         <li data-marker="account" data-i18n="setup.step.account">Account</li>
@@ -120,7 +119,7 @@
            tallest and nothing below it jumps as the pages change. -->
       <form class="wizard-page" data-page="auth">
         <h2 data-i18n="setup.auth.title">How will people sign in?</h2>
-        <p class="wizard-lede" data-i18n="setup.auth.lede">You can switch later, but accounts made under one way do not carry over to the others.</p>
+        <p class="wizard-lede" data-i18n="setup.auth.lede">You can switch later, but accounts made one way do not carry over to the others.</p>
         <!-- Each answer is its own button straight on to the next page: a
              choice that then needed Continue was two presses for one decision. -->
         <div class="wizard-options">
@@ -182,7 +181,7 @@
             <span class="wizard-small" data-i18n="setup.auth.none.flag">or pass {child} on the command line.<code>--no-auth</code></span></li>
           <li data-i18n="setup.auth.none.step2">Restart it, and the library opens straight away.</li>
         </ol>
-        <p class="wizard-caution" data-i18n="setup.auth.none.caution">Keep the server on 127.0.0.1, or behind something that checks who is asking.</p>
+        <p class="wizard-caution" data-i18n="setup.auth.none.caution">Keep the server on 127.0.0.1, or behind a reverse proxy with its own authentication.</p>
         <p class="wizard-message" role="status" data-message></p>
         <div class="wizard-actions">
           <button class="profile-cancel" type="button" data-back data-i18n="setup.back">Back</button>
@@ -231,7 +230,7 @@
 
       <section class="wizard-page wizard-done" data-page="done">
         <svg class="wizard-tick" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path d="M15 24.5l6 6 12-13"/></svg>
-        <h2 data-i18n="setup.done.title">You're all set</h2>
+        <h2 data-i18n="setup.done.title">Setup complete</h2>
         <p class="wizard-lede" data-i18n="setup.done.lede">Paste a link in the search bar to download your first video.</p>
         <div class="wizard-actions">
           <a class="profile-save wizard-open" href="/" data-open data-i18n="setup.done.open">Open Reruns</a>

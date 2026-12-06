@@ -92,7 +92,13 @@ export const formatFollowers = count => shortCount(count, 'count.subscribers');
 // a month to us, so weeks stop at two: months, then years, follow.
 export function approximateAge(seconds, now = Date.now() / 1000) {
   const days = (now - seconds) / 86400;
-  if (days < 14) return relativeTime(seconds, now);
+  // The subscriptions timer's "3 h" is short to fit its line; an age reads in
+  // full words, as YouTube's own "3 hours ago" does.
+  const minutes = Math.floor((now - seconds) / 60);
+  if (minutes < 1) return relativeTime(seconds, now);
+  if (minutes < 60) return plural('count.minutesAgo', minutes);
+  if (minutes < 24 * 60) return plural('count.hoursAgo', Math.floor(minutes / 60));
+  if (days < 14) return t('time.ago', {phrase: plural('time.days', Math.floor(days))});
   if (days < 21) return t('time.twoWeeks');
   const months = Math.max(1, Math.round(days / 30.44));
   if (months < 12) return plural('count.monthsAgo', months);

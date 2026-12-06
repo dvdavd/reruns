@@ -10,13 +10,19 @@ test('an unknown spot is the foot of the right side', () => {
   assert.deepEqual(chosenSpot('up-sideways'), {side: 'right', row: 'bottom'});
 });
 
-test('a dropped chat lands by where its centre is: the nearer side, and at half height the third it is in', () => {
+test('a dropped chat lands by where its centre is: the nearer side, and at half height the nearest place it can stand', () => {
   // The centres of a half-height chat standing at each of the three places.
   assert.deepEqual(spotAt(200, 230, box, false), {side: 'left', row: 'top'});
   assert.deepEqual(spotAt(1400, 450, box, false), {side: 'right', row: 'middle'});
   assert.deepEqual(spotAt(1400, 670, box, false), {side: 'right', row: 'bottom'});
   // Dragged past the player's edge still counts as its nearest third.
   assert.deepEqual(spotAt(1700, 2000, box, false), {side: 'right', row: 'bottom'});
+  // In a short player a chat standing at the foot, clear of the bar, has its
+  // centre above the lowest third of the player; it is still nearest the foot.
+  const short = {left: 0, top: 0, width: 800, height: 450};
+  assert.deepEqual(spotAt(700, 288, short, false), {side: 'right', row: 'bottom'});
+  assert.deepEqual(spotAt(700, 196, short, false), {side: 'right', row: 'middle'});
+  assert.deepEqual(spotAt(700, 104, short, false), {side: 'right', row: 'top'});
   // Full height has only the side to choose.
   assert.deepEqual(spotAt(200, 100, box, true), {side: 'left', row: 'bottom'});
 });

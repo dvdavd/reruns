@@ -342,6 +342,18 @@ body[data-can-delete="false"] [data-watch-subscribe-channel],
 .account-row.accounts-invite-access { padding: 0; background: none; }
 /* Invite and Add account read as one pair of ways in, so they sit together. */
 .download-drawer-actions #accounts-invite { margin-inline-end: 6px; }
+/* Two labelled buttons and the close leave a phone too little room for the
+   title, which slid under them. There Add account keeps only its plus, which
+   says enough on its own where Invite's link would not; the label stays in
+   the button at no size, so it is still the button's name. */
+@media (max-width: 480px) {
+  .download-drawer-actions #accounts-new {
+    width: 36px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+}
 .account-invites-heading { margin: 18px 0 8px; font-size: var(--font-size-control); font-weight: 600; color: var(--shell-muted); }
 .account-meta { color: var(--shell-muted); font-size: var(--font-size-control); }
 .account-row .library-row { display: block; padding: 0; border: 0; }
@@ -1396,22 +1408,51 @@ body:has(.archive-watch.is-audio-bar:not([hidden])) .archive-shell { padding-bot
   height: calc((100% - 12px - var(--chat-overlay-bottom)) / 2);
 }
 .media-player > .archive-watch-chat.is-overlay.at-top { bottom: auto; }
+/* At the foot, it keeps the height it has over the bar. Sized from the room
+   the bar leaves, it grew by half the bar as it slid down into it, its top
+   coming down only half as far as its foot, and the lines rose. */
 .media-player > .archive-watch-chat.is-overlay.at-bottom { top: auto; }
+.media-player > .archive-watch-chat.is-overlay.at-bottom:not([hidden]) {
+  height: calc((100% - 12px - 70px) / 2);
+}
 .media-player > .archive-watch-chat.is-overlay.at-middle {
   top: calc(12px + (100% - 12px - var(--chat-overlay-bottom)) / 4);
   bottom: auto;
 }
 .archive-watch-chat.is-overlay.is-dragging { transition: none; z-index: 6; }
+/* The panel's rim, its padding, is a handle like the head
+   (player-chat-overlay.js): a ring cut out of a layer over the panel, so the
+   lines and the gaps between them inside it still reach the picture. It goes
+   with the head, so a docked chat or a hidden bar leaves the rim to the
+   picture as before. */
+.media-player > .archive-watch-chat.is-overlay:not([hidden], .is-docked)::before {
+  content: ""; position: absolute; inset: 0;
+  border-radius: inherit;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  clip-path: polygon(evenodd,
+    0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    12px 12px, 12px calc(100% - 12px), calc(100% - 12px) calc(100% - 12px), calc(100% - 12px) 12px, 12px 12px);
+}
+.archive-watch-chat.is-overlay.is-dragging::before { cursor: grabbing; }
+.media-player[data-player-state="playing"].is-controls-hidden > .archive-watch-chat.is-overlay:not(.is-dragging)::before {
+  pointer-events: none;
+}
 .archive-watch-chat.is-overlay .archive-watch-comments-head {
   flex: none;
   flex-wrap: nowrap;
   gap: 8px;
-  max-height: 40px;
-  margin: 2px 4px 8px;
+  /* Its spacing is padding, not margin, so the space between it and the
+     rim's ring is part of the handle too: as margin, a strip just above its
+     buttons took no drag. Sized border-box, so the room it may take grows by
+     the padding. */
+  max-height: 50px;
+  padding: 2px 4px 8px;
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
-  transition: opacity 180ms ease, max-height 180ms ease, margin 180ms ease;
+  transition: opacity 180ms ease, max-height 180ms ease, padding 180ms ease;
 }
 .archive-watch-chat.is-overlay.is-dragging .archive-watch-comments-head { cursor: grabbing; }
 .archive-watch-chat.is-overlay.is-docked .archive-watch-comments-head { cursor: default; }
@@ -1422,7 +1463,7 @@ body:has(.archive-watch.is-audio-bar:not([hidden])) .archive-shell { padding-bot
 .archive-watch-chat.is-overlay .archive-watch-comments-controls { gap: 4px; }
 .media-player[data-player-state="playing"].is-controls-hidden > .archive-watch-chat.is-overlay:not(.is-dragging) .archive-watch-comments-head {
   max-height: 0;
-  margin-block: 0;
+  padding-block: 0;
   opacity: 0;
   pointer-events: none;
 }
@@ -1474,6 +1515,28 @@ body:has(.archive-watch.is-audio-bar:not([hidden])) .archive-shell { padding-bot
   width: calc(100% - var(--chat-overlay-width) - 24px);
 }
 .media-player.has-chat-zoom .media-player-video { object-fit: cover; }
+/* The part arrows keep clear of the chat. Left where they were, one sat
+   under the panel, seen only through the glass, yet the panel lets clicks
+   through, so it still took them. A full-height chat leaves no room above or
+   below, so the arrow on its side steps in beside it. */
+.media-player:has(> .archive-watch-chat.is-overlay.is-tall.on-right:not([hidden]) > .archive-chat-list:not([hidden]))
+  .archive-part-side[data-part-side="1"] { right: calc(var(--chat-overlay-width) + 28px); }
+.media-player:has(> .archive-watch-chat.is-overlay.is-tall.on-left:not([hidden]) > .archive-chat-list:not([hidden]))
+  .archive-part-side[data-part-side="-1"] { left: calc(var(--chat-overlay-width) + 28px); }
+.media-player.has-chat-docked .archive-part-side[data-part-side="1"] { right: calc(var(--chat-overlay-width) + 40px); }
+/* A half-height chat in the middle or at the foot covers where they stand,
+   so both go up to the top corners together, level with each other: the
+   arrow 16px in from the top as from its side, a card coming out hanging
+   from it. At the top, the chat ends above the middle, and they stay. The
+   drop that takes an announced card down by the bar is off here, as it would
+   carry the card back under a chat at the foot. */
+.media-player:has(> .archive-watch-chat.is-overlay:is(.at-middle, .at-bottom):not([hidden]) > .archive-chat-list:not([hidden])) .archive-part-side {
+  top: 16px;
+  align-items: flex-start;
+  transform: none;
+}
+.media-player:has(> .archive-watch-chat.is-overlay:is(.at-middle, .at-bottom):not([hidden]) > .archive-chat-list:not([hidden]))
+  .archive-part-side.is-announcing { translate: none; }
 /* The corner player is too small to read over, and has no controls to bring
    the head back with. */
 .archive-watch.is-mini .media-player:not(:fullscreen) > .archive-watch-chat { display: none; }

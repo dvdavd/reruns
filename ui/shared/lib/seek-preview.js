@@ -56,12 +56,17 @@ export function tileBackgroundPosition(sheet, ratio) {
  * itself to either end, so the run the ratio describes is that much shorter
  * than the bar, and a preview placed over the full width would drift away
  * from the handle it is previewing towards the ends.
+ *
+ * It is held by its bottom edge rather than its top, so it grows upwards when
+ * its content does: a sheet that arrives while the pointer is still on the bar
+ * shows its frame above the time, rather than pushing the bubble down over the
+ * controls until the pointer next moves.
  */
-export function previewPlacement({rootRect, seekRect, ratio, previewHeight, gap = 20, thumb = 0}) {
+export function previewPlacement({rootRect, seekRect, ratio, gap = 20, thumb = 0}) {
   const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
   const inset = (Number(thumb) || 0) / 2;
   return {
     left: seekRect.left - rootRect.left + inset + clamped * (seekRect.width - 2 * inset),
-    top: seekRect.top - rootRect.top - previewHeight - gap,
+    bottom: rootRect.bottom - seekRect.top + gap,
   };
 }

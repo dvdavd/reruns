@@ -590,6 +590,18 @@ class GroupedProgressTests(unittest.TestCase):
                 with cookie_arguments(source) as arguments:
                     self.assertEqual(arguments, [])
 
+    def test_patreon_runs_ask_for_a_browser_handshake_when_yt_dlp_can_make_one(self):
+        from reruns.downloads import can_impersonate, site_arguments
+        available = mock.Mock(stdout='Client OS Source\nChrome-146 Macos-26 curl_cffi\n')
+        missing = mock.Mock(stdout='Client OS Source\nChrome - curl_cffi (unavailable)\n')
+        for listing, expected in ((available, ['--impersonate', 'chrome']), (missing, [])):
+            can_impersonate.cache_clear()
+            with mock.patch('reruns.downloads.subprocess.run', return_value=listing):
+                self.assertEqual(site_arguments('yt-dlp', 'https://www.patreon.com/a/posts/b-1'), expected)
+                self.assertEqual(site_arguments('yt-dlp', 'https://patreon.com/a'), expected)
+                self.assertEqual(site_arguments('yt-dlp', 'https://notpatreon.com/a'), [])
+        can_impersonate.cache_clear()
+
     def test_the_cookies_reach_both_the_listing_and_the_download(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'cookies.txt'
@@ -667,6 +679,54 @@ class GroupedProgressTests(unittest.TestCase):
         item.live = True
 
         self.assertTrue(item.as_dict()['live'])
+
+    def test_the_metadata_rewrite_before_a_download_is_not_finishing_up(self):
+        """yt-dlp runs --replace-in-metadata before before_dl, through the same
+        postprocessor hook as the work after the download."""
+        downloader = Downloader(Path('/tmp/archive'))
+        job = Job('https://example.test/watch', dict(DEFAULT_OPTIONS))
+        job.state = 'running'
+        head = 'Youtube\tabc\tNA\tClip'
+        seen = []
+        def watch(lines):
+            for line in lines:
+                yield line
+                seen.append((job.items[0].state, job.state) if job.items else None)
+        lines = [f'@@X@@{head}\tstarted\n', f'@@X@@{head}\tfinished\n',
+                 f'@@V@@{head}\tFalse\n',
+                 f'@@X@@{head}\tstarted\n', f'@@D@@{head}\n']
+        process = mock.Mock(stdout=watch(lines))
+        process.wait.return_value = 0
+        with mock.patch('reruns.downloads.subprocess.Popen', return_value=process):
+            downloader._stream(job)
+
+        self.assertNotIn('postprocessing', {state for pair in seen[:3] if pair for state in pair})
+        self.assertEqual(seen[3], ('postprocessing', 'postprocessing'))
+        self.assertEqual(job.items[0].state, 'done')
+
+    def test_a_failed_step_after_the_download_fails_its_video_only(self):
+        """Under --ignore-errors yt-dlp reports a failed postprocessor without
+        naming the video, keeps the file and still finishes it, then goes on
+        to the next one (as yt-dlp 2026.11.23 does with a failing FFmpeg)."""
+        downloader = Downloader(Path('/tmp/archive'))
+        job = Job('https://example.test/list', dict(DEFAULT_OPTIONS))
+        job.state = 'running'
+        lines = []
+        for video in ('one', 'two'):
+            head = f'Generic\t{video}\tNA\t{video}'
+            lines += [f'@@V@@{head}\tFalse\n', f'@@X@@{head}\tstarted\n',
+                      *(['ERROR: audio conversion failed: ffmpeg exited\n'] if video == 'one' else []),
+                      f'@@X@@{head}\tstarted\n', f'@@X@@{head}\tfinished\n',
+                      f'@@F@@{head}\t/tmp/archive/{video} [{video}].webm\n', f'@@D@@{head}\n']
+        process = mock.Mock(stdout=iter(lines))
+        process.wait.return_value = 1
+        with mock.patch('reruns.downloads.subprocess.Popen', return_value=process):
+            downloader._stream(job)
+
+        self.assertEqual([(item.video_id, item.state, item.error) for item in job.items],
+                         [('one', 'failed', 'audio conversion failed: ffmpeg exited'),
+                          ('two', 'done', '')])
+        self.assertEqual(job.state, 'failed')
 
     def test_a_live_capture_after_the_metadata_rewrite_stays_stoppable(self):
         """yt-dlp's metadata rewrite reports as a postprocessor before the
@@ -1146,50 +1206,105 @@ class PauseResumeTests(unittest.TestCase):
             self.assertEqual([path.name for path in root.iterdir()], ['Live 20_10.mp4'])
 
     @staticmethod
-    def _spliced_capture(root: Path) -> Path:
-        """A transport stream like yt-dlp's live capture: a 48 kHz ad, then a
-        44.1 kHz stream, three seconds of each."""
-        for name, rate, offset in (('ad.ts', 48000, 0), ('stream.ts', 44100, 3)):
+    def _spliced_capture(root: Path, ad: int = 1, stream: int = 5) -> Path:
+        """A transport stream like yt-dlp's live capture: a second of 48 kHz
+        ad, then five seconds of 44.1 kHz stream."""
+        for name, rate, offset, length in (('ad.ts', 48000, 0, ad),
+                                           ('stream.ts', 44100, ad, stream)):
             subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=64x64:r=30',
-                            '-f', 'lavfi', '-i', f'sine=f=440:r={rate}', '-t', '3',
+                            '-f', 'lavfi', '-i', f'sine=f=440:r={rate}', '-t', str(length),
                             '-c:v', 'libx264', '-g', '30', '-c:a', 'aac', '-ar', str(rate),
                             '-output_ts_offset', str(offset), '-f', 'mpegts', str(root / name)],
                            check=True)
         (root / 'live.m3u8').write_text(
-            '#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXTINF:3,\nad.ts\n'
-            '#EXT-X-DISCONTINUITY\n#EXTINF:3,\nstream.ts\n#EXT-X-ENDLIST\n')
+            f'#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:{ad},\nad.ts\n'
+            f'#EXT-X-DISCONTINUITY\n#EXTINF:{stream},\nstream.ts\n#EXT-X-ENDLIST\n')
         # What yt-dlp's FFmpeg downloader writes while it records.
         subprocess.run(['ffmpeg', '-v', 'error', '-i', str(root / 'live.m3u8'), '-c', 'copy',
                         '-f', 'mpegts', str(root / 'Live.mp4.part')], check=True)
         return root / 'Live.mp4.part'
 
-    def _assert_audio_whole(self, path: Path):
+    @staticmethod
+    def _decoded_seconds(path: Path) -> float:
         decoded = subprocess.run(['ffmpeg', '-v', 'quiet', '-i', str(path),
                                   '-map', '0:a', '-f', 's16le', '-ac', '1', '-ar', '48000', '-'],
                                  check=True, capture_output=True).stdout
-        # A copy decodes to about 5.82 s, because the 44.1 kHz half loses 8%.
-        self.assertAlmostEqual(len(decoded) / 2 / 48000, 6.05, delta=0.08)
+        return len(decoded) / 2 / 48000
+
+    @staticmethod
+    def _audio_timestamps(path: Path) -> str:
+        return subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a',
+                               '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', str(path)],
+                              check=True, capture_output=True, text=True).stdout
+
+    def _assert_stream_at_its_rate(self, path: Path):
+        # The stream's five seconds decode whole, and the ad's one runs slow
+        # to about 1.09. Labelled 48 kHz throughout, it decodes to about 5.6.
+        self.assertAlmostEqual(self._decoded_seconds(path), 6.1, delta=0.1)
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'needs ffmpeg')
-    def test_a_recording_whose_audio_rate_changes_at_a_splice_is_finalised_at_one_rate(self):
+    def test_a_stopped_twitch_recording_has_its_audio_rate_corrected_without_encoding(self):
         """Twitch splices a 48 kHz ad onto a 44.1 kHz stream. A copy into MP4
-        labels all of it 48 kHz, so the 44.1 kHz half decodes short."""
+        labels all of it 48 kHz; the label is corrected, the frames kept."""
         with tempfile.TemporaryDirectory() as directory:
             partial = self._spliced_capture(Path(directory))
-            subprocess.run(recording_finalise_command(partial, partial.with_suffix('')),
-                           check=True, capture_output=True)
-            self._assert_audio_whole(partial.with_suffix(''))
+            target = partial.with_suffix('')
+            item = VideoItem('Twitch:live', webpage_url='https://www.twitch.tv/someone')
+            item.destination = target
+            self.assertEqual(Downloader._remux_recording(item), '')
+            self._assert_stream_at_its_rate(target)
+            copied = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a',
+                                     '-show_entries', 'stream=sample_rate,bit_rate', '-of',
+                                     'csv=p=0', str(target)], check=True, capture_output=True,
+                                    text=True).stdout
+            self.assertTrue(copied.startswith('44100,'))
+            self.assertNotIn('192', copied)
+
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'needs ffmpeg')
+    def test_relabelling_keeps_every_audio_timestamp_and_leaves_a_healthy_file_alone(self):
+        from reruns.audiorate import mislabelled_rate, relabel_rate
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            partial = self._spliced_capture(root)
+            broken = root / 'broken.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-i', str(partial), '-c', 'copy',
+                            str(broken)], check=True)
+            before = self._audio_timestamps(broken)
+            self.assertEqual(mislabelled_rate(broken), (48000, 44100))
+            self.assertTrue(relabel_rate(broken, 44100))
+            self.assertIsNone(mislabelled_rate(broken))
+            self.assertEqual(self._audio_timestamps(broken), before)
+            self._assert_stream_at_its_rate(broken)
+            healthy = root / 'healthy.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-i', str(root / 'stream.ts'), '-c', 'copy',
+                            str(healthy)], check=True)
+            self.assertIsNone(mislabelled_rate(healthy))
+            self.assertIsNone(mislabelled_rate(root / 'stream.ts'))
+
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'needs ffmpeg')
+    def test_a_recording_that_is_mostly_ad_is_still_relabelled(self):
+        """A recording stopped soon after the ad averages close to 48 kHz over
+        the whole track; the frames after the ad are what tell its rate."""
+        from reruns.audiorate import mislabelled_rate
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            partial = self._spliced_capture(root, ad=4, stream=2)
+            broken = root / 'broken.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-i', str(partial), '-c', 'copy',
+                            str(broken)], check=True)
+            self.assertEqual(mislabelled_rate(broken), (48000, 44100))
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'needs ffmpeg')
     def test_a_stream_that_ends_by_itself_is_fixed_up_at_one_rate(self):
         """A stream that ends without Stop is finished by yt-dlp's FixupM3u8,
-        which copies unless the download's command tells it otherwise."""
+        which copies, then has its audio rate corrected once it is saved."""
         try:
             import yt_dlp
             from yt_dlp.postprocessor import FFmpegFixupM3u8PP
         except ImportError:
             self.skipTest('needs yt-dlp')
-        command = Downloader(Path('/tmp/archive'))._command('https://example.test/live',
+        from reruns.downloads import correct_audio_rate
+        command = Downloader(Path('/tmp/archive'))._command('https://www.twitch.tv/live',
                                                             dict(DEFAULT_OPTIONS))
         # Parsed by yt-dlp itself, so the quoting round the clamp is tested too.
         arguments = command[command.index('--postprocessor-args'):][:2]
@@ -1199,7 +1314,29 @@ class PauseResumeTests(unittest.TestCase):
             target = self._spliced_capture(Path(directory)).rename(Path(directory) / 'Live.mp4')
             FFmpegFixupM3u8PP(ydl).run({'filepath': str(target), 'ext': 'mp4',
                                         'protocol': 'm3u8_native'})
-            self._assert_audio_whole(target)
+            self.assertEqual(correct_audio_rate(target),
+                             'Corrected the audio of Live.mp4 from 48000 Hz to 44100 Hz')
+            self._assert_stream_at_its_rate(target)
+
+    def test_a_recording_is_copied_into_mp4_and_encoded_only_where_aac_cannot_go(self):
+        partial = Path('/tmp/Live.part')
+        mp4 = recording_finalise_command(partial, Path('/tmp/Live.mp4'))
+        self.assertEqual(mp4[mp4.index('-c:a') + 1], 'copy')
+        webm = recording_finalise_command(partial, Path('/tmp/Live.webm'))
+        self.assertEqual(webm[webm.index('-c:a') + 1], 'libopus')
+
+    def test_only_splicing_sites_have_their_video_timestamps_clamped(self):
+        """The splice fix is kept to sites seen splicing, so any other site's
+        HLS download is finished with yt-dlp's plain copy."""
+        downloader = Downloader(Path('/tmp/archive'))
+        for url, expected in (('https://www.twitch.tv/videos/1', True),
+                              ('https://twitch.tv/someone', True),
+                              ('https://www.patreon.com/a/posts/b-1', False),
+                              ('https://www.youtube.com/watch?v=x', False),
+                              ('https://nottwitch.tv/a', False)):
+            with self.subTest(url=url):
+                command = downloader._command(url, dict(DEFAULT_OPTIONS))
+                self.assertEqual('--postprocessor-args' in command, expected)
 
     def test_stopping_a_recording_in_a_batch_leaves_the_batch_running(self):
         downloader = Downloader(Path('/tmp/archive'))

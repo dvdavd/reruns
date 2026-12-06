@@ -118,8 +118,6 @@ function show(name) {
   });
   wizard.querySelector('[data-marker="account"]').textContent = t(order[1] === 'account' ? 'setup.step.account' : 'setup.step.setUp');
   wizard.querySelector('.wizard-progress').hidden = name === 'closed';
-  // An archive that is already set up has nothing left to get set up.
-  wizard.querySelector('.wizard-welcome').textContent = t(name === 'closed' ? 'setup.welcome.closed' : 'setup.welcome');
   current = name;
   const section = page(name);
   section.querySelector('[data-message]')?.replaceChildren();

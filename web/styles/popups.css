@@ -451,6 +451,15 @@
 .settings-stepper button:disabled { opacity: .35; cursor: default; }
 /* Wide enough for "Normal", so stepping past it does not shift the buttons. */
 .settings-stepper .settings-stepper-value { min-width: 64px; padding: 0 8px; cursor: ew-resize; touch-action: none; user-select: none; font: 600 var(--font-size-body)/1 var(--font); font-variant-numeric: tabular-nums; }
+/* Any speed but normal is lit like a switch that is on beside it (the
+   track's mix of --watch-accent, so it follows the video's colours where the
+   switches do), so a changed speed is plain at a glance; a click on it goes
+   back to normal. */
+.settings-stepper .settings-stepper-value.is-changed,
+.settings-stepper .settings-stepper-value.is-changed:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--watch-accent) 75%, transparent);
+  color: #fff;
+}
 .settings-field select { width: 100%; }
 /* A native list is drawn on the system's white, so its text has to be dark;
    one drawn as a menu takes the menu's colours instead. */

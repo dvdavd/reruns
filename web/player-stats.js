@@ -31,17 +31,21 @@ export function bufferAhead(timeRanges, time) {
   return 0;
 }
 
+/** The panel's sections, in order, each a heading over its own rows. */
+export const STATS_GROUPS = ['file', 'media', 'playback'];
+
 /**
- * The rows the panel shows, as [label, value] pairs, from a plain snapshot so
- * the wording can be tested without a video element. A fact the snapshot has
- * no answer for is left out rather than shown blank.
+ * The rows the panel shows, as [label, value, group] triples, from a plain
+ * snapshot so the wording can be tested without a video element. A fact the
+ * snapshot has no answer for is left out rather than shown blank.
  */
-export function statsRows({item, partIndex = 0, source, video, viewport, connection}) {
+export function statsRows({item, partIndex = 0, source, video, viewport}) {
   const part = item?.parts?.[partIndex] || item?.parts?.[0] || {};
   const encoding = part.encoding || {};
   const archive = item?.archive || {};
   const rows = [];
-  const add = (label, value) => { if (value) rows.push([label, value]); };
+  let group = 'file';
+  const add = (label, value) => { if (value) rows.push([label, value, group]); };
 
   add(t('stats.source'), archive.sourceId && [archive.extractor, archive.sourceId].filter(Boolean).join(':'));
   add(t('stats.key'), archive.formatId || item?.id);
@@ -50,6 +54,7 @@ export function statsRows({item, partIndex = 0, source, video, viewport, connect
   const remux = source?.remux;
   add(t('stats.delivery'), remux ? t('stats.deliveryRemux', {mime: remux.mime}) : source ? t('stats.deliveryNative') : '');
   add(t('stats.container'), archive.container && archive.container.toUpperCase());
+  group = 'media';
   add(t('stats.videoCodec'), [encoding.name, part.codec].filter(Boolean).join(' · '));
   add(t('stats.audioCodec'), archive.audioCodec);
   add(t('stats.encoded'), [size(encoding.width, encoding.height),
@@ -62,6 +67,7 @@ export function statsRows({item, partIndex = 0, source, video, viewport, connect
     const quality = video.quality;
     add(t('stats.frames'), quality && quality.totalVideoFrames
       ? t('stats.framesValue', {dropped: quality.droppedVideoFrames, total: quality.totalVideoFrames}) : '');
+    group = 'playback';
     add(t('stats.position'), `${seconds(video.currentTime + (source?.startOffset || 0))} / ${seconds(source?.durationSeconds || video.duration)}`);
     add(t('stats.speed'), `${video.playbackRate}x`);
     add(t('stats.bufferHealth'), seconds(bufferAhead(video.buffered, video.currentTime)));
@@ -73,6 +79,7 @@ export function statsRows({item, partIndex = 0, source, video, viewport, connect
     add(t('stats.subtitles'), video.subtitles);
     if (video.error) add(t('stats.error'), `${video.error.code}${video.error.message ? ` ${video.error.message}` : ''}`);
   }
+  group = 'playback';
   const stream = source?.remuxPlayback;
   if (stream) {
     add(t('stats.remux'), [stream.streamFrom === null || stream.streamFrom === undefined
@@ -80,11 +87,6 @@ export function statsRows({item, partIndex = 0, source, video, viewport, connect
     t('stats.remuxTo', {to: seconds(stream.appendedTo)}),
     stream.awaitingTarget ? t('stats.remuxSeeking', {target: seconds(stream.target)}) : '',
     stream.media?.readyState].filter(Boolean).join(' · '));
-  }
-  if (connection) {
-    add(t('stats.connection'), [connection.effectiveType,
-      connection.downlink ? `${connection.downlink} Mbps` : '',
-      Number.isFinite(connection.rtt) ? `${connection.rtt} ms` : ''].filter(Boolean).join(' · '));
   }
   return rows;
 }
@@ -98,6 +100,11 @@ export function createPlayerStats(element, mediaPlayer, {onClose} = {}) {
   const panel = document.createElement('div');
   panel.className = 'archive-player-stats';
   panel.hidden = true;
+  // The settings popup's head: the row's icon, its name, and a round close.
+  const head = document.createElement('div');
+  head.className = 'archive-player-stats-head';
+  const title = document.createElement('h2');
+  title.textContent = t('stats.toggle');
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'archive-player-stats-close';
@@ -105,8 +112,11 @@ export function createPlayerStats(element, mediaPlayer, {onClose} = {}) {
   close.title = t('stats.hide');
   close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
   close.addEventListener('click', () => onClose?.());
-  const list = document.createElement('dl');
-  panel.append(close, list);
+  head.innerHTML = '<span class="settings-menu-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 9h.01"/><path d="M11 12h1v4h1"/></svg></span>';
+  head.append(title, close);
+  const body = document.createElement('div');
+  body.className = 'archive-player-stats-body';
+  panel.append(head, body);
   // The player treats a click on its picture as play/pause; selecting a row
   // to copy it should not pause the video under it.
   for (const type of ['click', 'dblclick', 'pointerdown']) {
@@ -131,25 +141,42 @@ export function createPlayerStats(element, mediaPlayer, {onClose} = {}) {
         subtitles: showing ? showing.language || showing.label : '',
       },
       viewport: {width: video.clientWidth, height: video.clientHeight, pixelRatio: window.devicePixelRatio || 1},
-      connection: navigator.connection,
     };
   }
   // Rows are kept and only their changed values rewritten, so a value the
-  // viewer has selected to copy is not unselected every half second.
+  // viewer has selected to copy is not unselected every half second. The
+  // sections are rebuilt only when the set of rows changes.
+  let shape = '';
+  let values = [];
   function draw() {
     const rows = statsRows(snapshot());
-    if (rows.map(([label]) => label).join('\n') !== [...list.children].map(row => row.firstChild.textContent).join('\n')) {
-      list.replaceChildren(...rows.map(([label]) => {
-        const row = document.createElement('div');
-        const term = document.createElement('dt');
-        term.textContent = label;
-        row.append(term, document.createElement('dd'));
-        return row;
+    const nextShape = rows.map(([label, , group]) => `${group}\t${label}`).join('\n');
+    if (nextShape !== shape) {
+      shape = nextShape;
+      values = [];
+      body.replaceChildren(...STATS_GROUPS.flatMap(group => {
+        const inGroup = rows.filter(row => row[2] === group);
+        if (!inGroup.length) return [];
+        const section = document.createElement('section');
+        const heading = document.createElement('h3');
+        heading.textContent = t(`stats.group.${group}`);
+        const list = document.createElement('dl');
+        for (const [label] of inGroup) {
+          const row = document.createElement('div');
+          const term = document.createElement('dt');
+          term.textContent = label;
+          const definition = document.createElement('dd');
+          row.append(term, definition);
+          list.append(row);
+          values.push(definition);
+        }
+        section.append(heading, list);
+        return [section];
       }));
     }
+    // The sections run in STATS_GROUPS order, which the rows already follow.
     rows.forEach(([, value], index) => {
-      const definition = list.children[index].lastChild;
-      if (definition.textContent !== value) definition.textContent = value;
+      if (values[index].textContent !== value) values[index].textContent = value;
     });
   }
   return {

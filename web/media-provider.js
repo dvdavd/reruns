@@ -52,11 +52,12 @@ export function slideSubtitleRows(lines, previousTops) {
   const offset = previousTops.get(anchor) - anchor.getBoundingClientRect().top;
   if (Math.abs(offset) < .5) return 0;
   const frames = [{transform: `translateY(${offset}px)`}, {transform: 'translateY(0)'}];
-  const startTime = globalThis.document?.timeline?.currentTime;
-  for (const line of lines) {
-    const animation = line.animate?.(frames, {duration: 180, easing: 'ease-out'});
-    if (animation && startTime != null) animation.startTime = startTime;
-  }
+  // No shared startTime: animations made in one task already start on the
+  // same frame. Firefox only advances document.timeline while it paints, so
+  // in fullscreen, with the ambient glow off, its currentTime can be long
+  // past; rows started there were already finished and jumped into place
+  // while the leaving row still slid.
+  for (const line of lines) line.animate?.(frames, {duration: 180, easing: 'ease-out'});
   return offset;
 }
 

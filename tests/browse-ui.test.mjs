@@ -120,7 +120,7 @@ test('an answer for a source since left is dropped', async () => {
 test('gives up rather than polling for ever', async () => {
   await assert.rejects(loadListing({kind: 'search', query: 'x'}, 30, {
     fetchState: async () => ({state: 'queued'}), wait: async () => {},
-  }), /too long/);
+  }), /Timed out/);
 });
 
 test('the topbar browses a channel or playlist link and searches anything else', () => {

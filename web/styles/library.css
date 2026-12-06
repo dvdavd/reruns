@@ -882,7 +882,7 @@ body[data-loading] #archive-home > :not(#library-loading) { display: none; }
 /* As tall as the topbar's icon buttons (36px), keeping the logo's 40:24 shape. */
 .topbar-logo { display: block; width: 60px; height: 36px; }
 /* Icon 3 decides the foreground for the whole navigation group and logo. */
-:where(.topbar-navigation .icon-button, .topbar-logo .arrow > path:last-child, .preview-button) {
+:where(.topbar-navigation .icon-button, .topbar-logo .arrow > path:last-child) {
   --navigation-reference: var(--logo-3);
   --navigation-source: oklch(from var(--navigation-reference) l c h /
     clamp(0, min(calc((h - 85) * 1000000), calc((125 - h) * 1000000)), 1));
@@ -965,12 +965,12 @@ body[data-loading] #archive-home > :not(#library-loading) { display: none; }
    where black and white offer equal contrast (both about 4.58:1). */
 :where(.topbar-navigation .icon-button, .topbar-navigation-thumb, .archive-watch-action,
     .channel-profile-favourite, .playlist-popup-reverse, .archive-chat-overlay-toggle,
-    .customisation-choices label,
+    .customisation-choices label, :is(.customisation-list, .palette-swatches) label,
     .library-row-action, .libraries-add, .profile-add, .profile-save,
     .topbar-go button, .topbar-browse, .sponsorblock-modes button,
     .statistics-ranking button,
     .settings-menu button[role^="menuitem"], .menu-popover button[role^="menuitem"],
-    .thumbnail-type-menu button[role^="menuitem"], .download-drill, .preview-button) {
+    .thumbnail-type-menu button[role^="menuitem"], .download-drill) {
   --highlight-hue: var(--button-hue);
   --highlight-accent: oklch(from var(--highlight-hue) l calc(c * .9) h);
   --highlight-base-fill: color-mix(in srgb, var(--highlight-accent) 85%, #000);
@@ -983,17 +983,16 @@ body[data-loading] #archive-home > :not(#library-loading) { display: none; }
 :is(.topbar-navigation .icon-button, .topbar-navigation-thumb, .archive-watch-action, .channel-profile-favourite) {
   --highlight-hue: var(--view-hue);
 }
-.preview-button { --highlight-hue: var(--hue); }
 /* Keep yellow at its source lightness: darkening it makes olive. The
    source alpha tags yellow hues (85–125 degrees); the final fill is opaque.
    Other hues keep white foregrounds and the contrast-limited softer fill. */
-:where(.topbar-navigation .icon-button, .topbar-navigation-thumb, .preview-button,
+:where(.topbar-navigation .icon-button, .topbar-navigation-thumb,
     .archive-watch-action, .channel-profile-favourite,
     .statistics-ranking button,
     .sponsorblock-modes button, .playlist-popup-reverse,
     .archive-chat-overlay-toggle,
-    .customisation-choices label, .library-row-action,
-    .libraries-add, .profile-add, .profile-save, .topbar-go button, .topbar-browse,
+    .customisation-choices label, :is(.customisation-list, .palette-swatches) label,
+    .library-row-action, .libraries-add, .profile-add, .profile-save, .topbar-go button, .topbar-browse,
     .settings-menu button[role^="menuitem"],
     .menu-popover button[role^="menuitem"], .thumbnail-type-menu button[role^="menuitem"],
     .download-drill) {
@@ -1009,11 +1008,10 @@ body[data-loading] #archive-home > :not(#library-loading) { display: none; }
     max(calc(1 - alpha), clamp(0, calc((.18 - y) * 1000000), 1))
     calc(1.08883 * max(calc(1 - alpha), clamp(0, calc((.18 - y) * 1000000), 1))) / 1);
 }
-.topbar-navigation .icon-button, .topbar-navigation-thumb, .preview-button {
+.topbar-navigation .icon-button, .topbar-navigation-thumb {
   --highlight-max-luminance: .295;
   --highlight-foreground: var(--navigation-foreground);
 }
-.preview-button { --navigation-reference: var(--preview-reference, var(--preview-first)); }
 /* Each view takes its own colour from the logo's gradient, evenly spaced
    through the middle of its range, so the four stay close; a video's
    actions, and a channel's heart, take the middle pink. */
@@ -1024,9 +1022,8 @@ body[data-loading] #archive-home > :not(#library-loading) { display: none; }
 .topbar-navigation [data-main-view="channels"] { --view-hue: var(--logo-4); }
 /* The page buttons are the largest lit areas in the chrome and sit on the
    logo's gradient, so their fill takes a little more chroma than the rest of
-   the highlights, which would otherwise look washed beside the logo. The
-   Appearance swatches that preview them take it too, to stay a true sample. */
-.topbar-navigation .icon-button, .topbar-navigation-thumb, .preview-button {
+   the highlights, which would otherwise look washed beside the logo. */
+.topbar-navigation .icon-button, .topbar-navigation-thumb {
   --highlight-accent: oklch(from var(--highlight-hue) l calc(c * 1.1) h);
 }
 :is(.archive-watch-actions .archive-watch-action,
